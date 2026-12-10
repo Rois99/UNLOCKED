@@ -23,11 +23,10 @@ type FormData = {
 interface Props {
   userId:      string;
   initialData: FormData;
-  nav:         Dictionary['nav'];
   t:           Dictionary['editProfile'];
 }
 
-export default function EditProfileForm({ userId, initialData, nav, t }: Props) {
+export default function EditProfileForm({ userId, initialData, t }: Props) {
   const router  = useRouter();
   const supabase = createSupabaseBrowserClient();
 

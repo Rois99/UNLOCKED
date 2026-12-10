@@ -6,6 +6,7 @@ import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
+import { nowMs } from '@/lib/time';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -31,7 +32,7 @@ export default async function TrophyPage({ params, searchParams }: {
   const name = localName(skill, locale);
   const exName = localName(skill.exercises as unknown as { name: string; name_he: string | null } | null, locale);
   const target = skill.target_value as number | null;
-  const since = Math.floor((Date.now() - Date.parse(owned.verified_at)) / 86_400_000);
+  const since = Math.floor((nowMs() - Date.parse(owned.verified_at)) / 86_400_000);
   const left = ACTIVE_DAYS - since;
   const until = new Date(Date.parse(owned.verified_at) + ACTIVE_DAYS * 86_400_000)
     .toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'long' });

@@ -11,6 +11,7 @@ import { parseLook } from '@/lib/avatar';
 import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
 import { buildSeries, weeklySummary } from '@/lib/progress';
 import { loadPartnership } from '@/lib/social/partner';
+import { nowMs } from '@/lib/time';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -111,7 +112,7 @@ export default async function ProfilePage() {
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-2">
             {trophies.map((r) => {
-              const active = Date.now() - Date.parse(r.verified_at) < ACTIVE_DAYS * 86_400_000;
+              const active = nowMs() - Date.parse(r.verified_at) < ACTIVE_DAYS * 86_400_000;
               return (
                 <Link key={r.skill_id} href={`/trophy/${r.skill_id}`}
                   className={`flex items-center gap-2.5 rounded-[14px] border p-3 ${active ? 'border-gold-line bg-gold-bg' : 'border-line bg-ink'}`}>

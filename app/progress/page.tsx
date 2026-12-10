@@ -13,7 +13,7 @@ import { loadContent } from '@/lib/training/plan';
 import { loadGoals } from '@/lib/training/goals';
 import { FROZEN_PARTS, muscleLevels, summarize, type LoggedSet, type Muscle } from '@/lib/training/muscles';
 import { parseLook } from '@/lib/avatar';
-import { workoutsPerWeek } from '@/lib/social/partner';
+import { workoutsPerWeek } from '@/lib/social/streak';
 import type { BodyArea } from '@/types';
 import ExercisePanel from './ExercisePanel';
 

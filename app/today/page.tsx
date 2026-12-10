@@ -58,6 +58,8 @@ export default async function TodayPage() {
   const doneDays  = history.filter((w) => Date.parse(w.finishedAt) >= sunday).map((w) => new Date(w.finishedAt).getDay() as Weekday);
   const tiles     = weekTiles(plan.days, doneDays, today);
   const doneCount = summary.thisWeek.workouts;
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const doneToday = !openWorkout && history.some((w) => Date.parse(w.finishedAt) >= todayStart);
   const planned   = plan.days.length;
   const weekMet   = planned > 0 && doneCount >= planned;
   // The week that would be saved next: the streak so far plus this one.
@@ -75,7 +77,7 @@ export default async function TodayPage() {
   // ── Attempt day ─────────────────────────────────────────────────────────
   const open = attempts.find((a) => a.status === 'scheduled');
   const openGoal = open ? goals.find((g) => g.id === open.userGoalId) : undefined;
-  const readyGoal = !open ? goals.find((g) => g.kind === 'trophy' && isReady(g)) : undefined;
+  const readyGoal = !open ? goals.find((g) => isReady(g)) : undefined;
 
   // ── Partner ─────────────────────────────────────────────────────────────
   const duo = partner?.status === 'active' ? await duoWeek(userId, partner.other.id) : null;
@@ -137,14 +139,19 @@ export default async function TodayPage() {
           <span className="text-xs font-bold text-ember-ink">{label}</span>
           {place && <span className="truncate text-xs text-dim">{place}</span>}
         </div>
-        {preview.rows.length > 0 ? (
+        {doneToday ? (
+          <>
+            <h2 className="mt-1.5 flex items-center gap-2 text-2xl font-black leading-[1.15]"><CheckIcon size={22} className="text-ember-ink" />{h.doneToday}</h2>
+            <p className="mt-2 text-[13px] leading-[1.45] text-dim">{h.doneTodayBody}</p>
+          </>
+        ) : preview.rows.length > 0 ? (
           <h2 className="mt-1.5 text-2xl font-black leading-[1.15]">{title}</h2>
         ) : (
           <p className="mt-1.5 text-sm text-dim">{h.nothingFits}</p>
         )}
         {openWorkout ? (
           <p className="mt-2.5 rounded-xl bg-paper-2 px-3 py-2.5 text-[13px] leading-[1.45]">{h.openNote}</p>
-        ) : preview.rows.length > 0 && (
+        ) : !doneToday && preview.rows.length > 0 && (
           <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-paper-2 px-3 py-2.5 text-[13px] leading-[1.45]">
             <ArrowUpIcon className="mt-0.5 flex-none text-ember-ink" />
             <span><b>{h.whatChanged}</b> {preview.explanation}</span>
@@ -152,8 +159,9 @@ export default async function TodayPage() {
         )}
         <form action={startWorkout}>
           <button type="submit" disabled={!openWorkout && preview.rows.length === 0}
-            className="mt-3.5 flex h-[54px] w-full items-center justify-center rounded-[14px] bg-ink text-[17px] font-black text-paper transition-opacity hover:opacity-90 disabled:opacity-40">
-            {openWorkout ? h.resume : h.start}
+            className={`mt-3.5 flex h-[54px] w-full items-center justify-center rounded-[14px] text-[17px] font-black transition-opacity hover:opacity-90 disabled:opacity-40 ${
+              doneToday ? 'border border-dim/40 text-ink' : 'bg-ink text-paper'}`}>
+            {openWorkout ? h.resume : doneToday ? h.extra : h.start}
           </button>
         </form>
       </section>

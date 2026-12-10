@@ -5,8 +5,10 @@
  */
 import { cache } from 'react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { weekStart } from '@/lib/progress';
-import { loadHistory, loadWeekPlan, type HistoryWorkout } from '@/lib/training/history';
+import { loadHistory, loadWeekPlan } from '@/lib/training/history';
+import { sharedStreak, workoutsPerWeek } from '@/lib/social/streak';
+
+export { sharedStreak, workoutsPerWeek };
 import { parseLook, type AvatarLook } from '@/lib/avatar';
 
 export type Partnership = {
@@ -31,33 +33,6 @@ export const loadPartnership = cache(async (userId: string): Promise<Partnership
     other: { id: other.id, username: other.username, look: parseLook(other.avatar) },
   };
 });
-
-const WEEK = 7 * 24 * 60 * 60 * 1000;
-
-/** Workouts finished per week, index 0 = this week, 1 = last week, … */
-export function workoutsPerWeek(history: HistoryWorkout[], weeks: number, now = new Date()): number[] {
-  const start = weekStart(now).getTime();
-  const counts = new Array(weeks).fill(0);
-  for (const w of history) {
-    const t = Date.parse(w.finishedAt);
-    const k = t >= start ? 0 : Math.floor((start - t) / WEEK) + 1;
-    if (k < weeks) counts[k]++;
-  }
-  return counts;
-}
-
-/**
- * Consecutive weeks (ending now) in which both reached their plan. The
- * current week counts once both reach it and never breaks the streak while
- * it is still open.
- */
-export function sharedStreak(mine: number[], theirs: number[], myPlan: number, theirPlan: number): number {
-  if (myPlan === 0 || theirPlan === 0) return 0;
-  const met = (k: number) => (mine[k] ?? 0) >= myPlan && (theirs[k] ?? 0) >= theirPlan;
-  let streak = met(0) ? 1 : 0;
-  for (let k = 1; k < mine.length && met(k); k++) streak++;
-  return streak;
-}
 
 export type DuoWeek = {
   me:    { done: number; planned: number };

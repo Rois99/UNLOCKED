@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { BodyArea, EndReason, ExerciseStatus, MeasureType, SwapReason } from '@/types';
 import { dictionaries, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
-import { clock } from '@/lib/time';
+import { clock, nowMs } from '@/lib/time';
 import { finishWorkout, logSet, reportPain, skipExercise, swapExercise } from '../actions';
 
 export type RunnerExercise = {
@@ -88,7 +88,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
       run(async () => { await logSet(setId, v); await finishWorkout(workoutId); });
       return;
     }
-    setRestEnd(Date.now() + current.restSeconds * 1000);
+    setRestEnd(nowMs() + current.restSeconds * 1000);
     run(() => logSet(setId, v));
   };
 
@@ -227,9 +227,10 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 const Elapsed = memo(function Elapsed({ startedAt }: { startedAt: string | null }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    const tick = () => setNow(nowMs());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 1000);
+    return () => { clearTimeout(first); clearInterval(id); };
   }, []);
   const secs = startedAt && now ? (now - Date.parse(startedAt)) / 1000 : 0;
   return <span className="num min-w-11 text-end text-sm text-muted" dir="ltr">{now ? clock(secs) : ''}</span>;
@@ -239,12 +240,13 @@ const Elapsed = memo(function Elapsed({ startedAt }: { startedAt: string | null 
 function RestFooter({ restEnd, onSkip, next, restSeconds, r }: {
   restEnd: number | null; onSkip: () => void; next: string; restSeconds: number; r: Dictionary['runner'];
 }) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(nowMs);
   useEffect(() => {
     if (!restEnd) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
+    const tick = () => setNow(nowMs());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 250);
+    return () => { clearTimeout(first); clearInterval(id); };
   }, [restEnd]);
   const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
 

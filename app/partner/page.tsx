@@ -4,6 +4,7 @@ import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { duoWeek, loadPartnership } from '@/lib/social/partner';
+import { nowMs } from '@/lib/time';
 import { acceptPartner, endPartner, invitePartner, nudgePartner } from './actions';
 
 export const dynamic  = 'force-dynamic';
@@ -65,7 +66,7 @@ async function Active({ userId, myName, partner, pt }: {
   const iLeft = Math.max(0, duo.me.planned - duo.me.done);
   const next = pt.milestones.find(([w]) => w > duo.streak);
 
-  const since = new Date(Date.now() - 12 * 3_600_000).toISOString();
+  const since = new Date(nowMs() - 12 * 3_600_000).toISOString();
   const { data: sent } = await supabaseAdmin.from('partner_nudges').select('id').eq('from_id', userId).gte('created_at', since).limit(1).maybeSingle();
   // Opening this screen counts as seeing the partner's push.
   await supabaseAdmin.from('partner_nudges').update({ seen_at: new Date().toISOString() }).eq('to_id', userId).is('seen_at', null);
