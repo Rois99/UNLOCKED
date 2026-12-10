@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from './supabase-server';
 
@@ -11,6 +12,9 @@ import { createSupabaseServerClient } from './supabase-server';
  * request, so a page and its server actions check once.
  */
 export const getUserId = cache(async (): Promise<string | null> => {
+  // The middleware already verified this request and passed the id on.
+  const fromMiddleware = (await headers()).get('x-unlocked-user');
+  if (fromMiddleware) return fromMiddleware;
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getClaims();
   const sub = data?.claims?.sub;
