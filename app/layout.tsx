@@ -1,50 +1,40 @@
-import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Barlow_Condensed, Heebo } from 'next/font/google';
-import ThemeProvider from '@/components/providers/ThemeProvider';
+import type { Metadata, Viewport } from 'next';
+import { Heebo, IBM_Plex_Mono } from 'next/font/google';
 import { getLocale } from '@/lib/i18n/server';
 import './globals.css';
 
-const geistSans = Geist({ variable: '--font-sans', subsets: ['latin'] });
-const geistMono = Geist_Mono({ variable: '--font-mono', subsets: ['latin'] });
-const barlowCondensed = Barlow_Condensed({
-  variable: '--font-condensed',
+// One family for both languages (the design is set in Heebo), plus a mono
+// face for numbers. Two font files instead of four keeps first paint fast.
+const heebo = Heebo({
+  variable: '--font-heebo',
+  subsets: ['hebrew', 'latin'],
+  weight: ['400', '500', '700', '800', '900'],
+  display: 'swap',
+});
+const plexMono = IBM_Plex_Mono({
+  variable: '--font-plex-mono',
   subsets: ['latin'],
-  weight: ['700', '800', '900'],
-  display: 'swap',
-});
-
-// Hebrew: Geist and Barlow have no Hebrew glyphs, so Hebrew pages fill the
-// same two font roles (--font-sans, --font-condensed) with Heebo.
-const heeboSans = Heebo({
-  variable: '--font-sans',
-  subsets: ['hebrew', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  display: 'swap',
-});
-const heeboCondensed = Heebo({
-  variable: '--font-condensed',
-  subsets: ['hebrew', 'latin'],
-  weight: ['800', '900'],
+  weight: ['500', '600'],
   display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'UNLOCKED — Prove Your Skills. Level Up.',
-  description:
-    'Film your physical feats, get peer-verified by the community, and climb the Skill Tree from beginner to legend.',
+  title: 'UNLOCKED',
+  description: 'Calisthenics training that builds your plan, keeps your streak and unlocks trophies you earn.',
+};
+
+export const viewport: Viewport = {
+  themeColor: '#0E0F11',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale();
-  const fonts = locale === 'he'
-    ? [heeboSans.variable, geistMono.variable, heeboCondensed.variable]
-    : [geistSans.variable, geistMono.variable, barlowCondensed.variable];
-
   return (
-    <html lang={locale} dir={locale === 'he' ? 'rtl' : 'ltr'} suppressHydrationWarning>
-      <body className={fonts.join(' ')}>
-        <ThemeProvider>{children}</ThemeProvider>
-      </body>
+    <html lang={locale} dir={locale === 'he' ? 'rtl' : 'ltr'}>
+      <body className={`${heebo.variable} ${plexMono.variable}`}>{children}</body>
     </html>
   );
 }

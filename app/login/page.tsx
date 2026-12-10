@@ -47,10 +47,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 px-4">
+    <div dir="ltr" className="relative flex min-h-screen items-center justify-center overflow-hidden bg-ink px-4">
       {/* Decorative glow blobs */}
-      <div className="pointer-events-none absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-cyan-500/8 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 right-1/4 h-96 w-96 rounded-full bg-violet-500/8 blur-3xl" />
+      <div className="pointer-events-none absolute -top-40 left-1/4 h-96 w-96 rounded-full bg-ember/8 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 right-1/4 h-96 w-96 rounded-full bg-duo/8 blur-3xl" />
 
       {/* Subtle grid */}
       <div
@@ -65,20 +65,20 @@ export default function LoginPage() {
       {/* Card */}
       <div className="relative z-10 w-full max-w-sm">
         {/* Gradient accent line */}
-        <div className="mb-px h-px w-full rounded-t-2xl bg-gradient-to-r from-transparent via-cyan-500/70 to-transparent" />
+        <div className="mb-px h-px w-full rounded-t-2xl bg-gradient-to-r from-transparent via-ember to-transparent" />
 
-        <div className="rounded-2xl border border-slate-700/60 bg-slate-900/90 p-8 shadow-[0_30px_80px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+        <div className="rounded-2xl border border-line-2/60 bg-surface p-8 shadow-[0_30px_80px_rgba(0,0,0,0.5)] backdrop-blur-xl">
 
           {/* Logo */}
           <div className="mb-8 flex flex-col items-center gap-3">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-slate-700">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-ember to-ember-ink border border-line-2">
               <UnlockSVG />
             </div>
             <div className="text-center">
-              <h1 className="text-2xl font-black uppercase tracking-[0.2em] text-white">
+              <h1 className="text-2xl font-black uppercase tracking-[0.2em] text-paper">
                 Unlocked
               </h1>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-muted">
                 Welcome back, Warrior.
               </p>
             </div>
@@ -86,7 +86,7 @@ export default function LoginPage() {
 
           {/* Error banner */}
           {error && (
-            <div className="mb-5 flex items-center gap-2.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-3 text-sm text-red-400">
+            <div className="mb-5 flex items-center gap-2.5 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-3 text-sm text-danger">
               <AlertCircle size={15} className="shrink-0" />
               {error}
             </div>
@@ -96,13 +96,13 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Email */}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-widest text-slate-400">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-widest text-muted">
                 Email
               </label>
               <div className="relative">
                 <Mail
                   size={15}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                 />
                 <input
                   type="email"
@@ -111,20 +111,20 @@ export default function LoginPage() {
                   value={form.email}
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                   required
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 py-3 pl-10 pr-4 text-sm text-white placeholder:text-slate-600 transition-all focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                  className="w-full rounded-lg border border-line-2 bg-raised py-3 pl-10 pr-4 text-sm text-paper placeholder:text-muted/70 transition-all focus:border-ember/60 focus:outline-none focus:ring-2 focus:ring-ember"
                 />
               </div>
             </div>
 
             {/* Password */}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-widest text-slate-400">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-widest text-muted">
                 Password
               </label>
               <div className="relative">
                 <Lock
                   size={15}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
                 />
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -133,13 +133,13 @@ export default function LoginPage() {
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
                   required
-                  className="w-full rounded-lg border border-slate-700 bg-slate-800 py-3 pl-10 pr-12 text-sm text-white placeholder:text-slate-600 transition-all focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                  className="w-full rounded-lg border border-line-2 bg-raised py-3 pl-10 pr-12 text-sm text-paper placeholder:text-muted/70 transition-all focus:border-ember/60 focus:outline-none focus:ring-2 focus:ring-ember"
                 />
                 <button
                   type="button"
                   tabIndex={-1}
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 transition-colors hover:text-slate-300"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted transition-colors hover:text-soft"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -151,7 +151,7 @@ export default function LoginPage() {
             <div className="flex justify-end">
               <Link
                 href="/forgot-password"
-                className="text-xs text-slate-500 hover:text-cyan-400 transition-colors"
+                className="text-xs text-muted hover:text-ember-2 transition-colors"
               >
                 Forgot password?
               </Link>
@@ -171,17 +171,17 @@ export default function LoginPage() {
 
           {/* Divider */}
           <div className="my-6 flex items-center gap-3">
-            <div className="h-px flex-1 bg-slate-800" />
-            <span className="text-xs text-slate-600">or</span>
-            <div className="h-px flex-1 bg-slate-800" />
+            <div className="h-px flex-1 bg-raised" />
+            <span className="text-xs text-muted/70">or</span>
+            <div className="h-px flex-1 bg-raised" />
           </div>
 
           {/* Register */}
-          <p className="text-center text-sm text-slate-500">
+          <p className="text-center text-sm text-muted">
             New to the arena?{' '}
             <Link
               href="/register"
-              className="font-semibold text-cyan-400 hover:text-cyan-300 transition-colors"
+              className="font-semibold text-ember-2 hover:text-ember-3 transition-colors"
             >
               Create an Account
             </Link>
@@ -189,8 +189,8 @@ export default function LoginPage() {
         </div>
 
         {/* Back to landing */}
-        <p className="mt-6 text-center text-xs text-slate-600">
-          <Link href="/" className="hover:text-slate-400 transition-colors">
+        <p className="mt-6 text-center text-xs text-muted/70">
+          <Link href="/" className="hover:text-muted transition-colors">
             ← Back to home
           </Link>
         </p>
@@ -211,7 +211,7 @@ function UnlockSVG() {
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="text-cyan-400"
+      className="text-ember-2"
     >
       <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
       <path d="M7 11V7a5 5 0 0 1 9.9-1" />

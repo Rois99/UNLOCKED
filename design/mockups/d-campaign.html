@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+body { background: radial-gradient(1000px 700px at 30% 0%, #16223a, #070b14 70%); color: #eef1f7; }
+.phone { background: #0a1020; color:#eef1f7; border-color:#151b2a; }
+.gold { color:#e8b84a; }
+.muted { color:#8792a8; font-size:13px; }
+.chap { font-size:12px; font-weight:800; letter-spacing:2px; color:#e8b84a; }
+.map { position:relative; height:330px; margin: 0 -20px; background:
+  radial-gradient(200px 140px at 50% 60%, rgba(232,184,74,.12), transparent 70%); }
+.node { position:absolute; width:54px; height:54px; border-radius:50%; display:grid; place-items:center; font-weight:900; font-size:15px; transform:translate(50%,-50%); }
+.node.done { background:#1b2640; border:2px solid #e8b84a; color:#e8b84a; }
+.node.cur { width:76px; height:76px; background: radial-gradient(circle at 50% 35%, #f6d47a, #c8922a); color:#1a1206; font-size:22px;
+  box-shadow: 0 0 0 8px rgba(232,184,74,.15), 0 0 40px rgba(232,184,74,.5); }
+.node.lock { background:#111829; border:2px dashed #2b3650; color:#3e4a66; }
+.node.boss { width:64px; height:64px; border-radius:16px; transform:translate(50%,-50%) rotate(45deg); background:#111829; border:2px solid #7c3aed; }
+.stars { display:flex; gap:2px; justify-content:center; font-size:12px; position:absolute; transform:translate(50%,0); }
+.card { background: linear-gradient(180deg,#121a2e,#0e1526); border:1px solid #223050; border-radius:20px; padding:16px; }
+.cta { margin-top:auto; height:64px; border-radius:18px; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:900; color:#1a1206;
+  background: linear-gradient(180deg,#f6d47a,#d9a23a); box-shadow: 0 8px 30px rgba(232,184,74,.35), inset 0 -3px 0 rgba(0,0,0,.2); }
+.obj { display:flex; align-items:center; gap:10px; padding:11px 0; border-bottom:1px solid #1b2540; font-size:15px; }
+.box { width:22px; height:22px; border-radius:7px; border:2px solid #34405c; display:grid; place-items:center; flex-shrink:0; }
+.box.ok { background:#e8b84a; border-color:#e8b84a; }
+.bar { height:8px; border-radius:8px; background:#1a2338; overflow:hidden; } .bar i { display:block; height:100%; background:#e8b84a; }
+.bigstar { font-size:58px; line-height:1; }
+.loot { display:flex; gap:12px; align-items:center; padding:14px; border-radius:18px; border:1px solid rgba(232,184,74,.45); background: rgba(232,184,74,.07); }
+.badge { width:52px; height:52px; border-radius:14px; display:grid; place-items:center; background:linear-gradient(135deg,#2a3656,#141c30); border:1px solid #e8b84a; }
+</style></head><body>
+<div class="board">
+  <div class="board-head">
+    <div>
+      <div class="board-title">ד · CAMPAIGN</div>
+      <div class="board-sub">האימונים הם מסע עם פרקים. כל אימון הוא תחנה על המפה וכל תחנה מקבלת עד 3 כוכבים. המטרה הגדולה, כמו Muscle-up, היא "הבוס" בסוף הפרק. כחול לילה וזהב, רציני ולא מצויר.</div>
+    </div>
+    <div class="board-tag">DIRECTION D</div>
+  </div>
+  <div class="phones">
+    <div class="col"><div class="phone"><div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="between"><div><div class="chap">פרק 2 · הדרך ל־Muscle-up</div><div style="font-size:22px;font-weight:900">תחנה 14 מתוך 20</div></div><div class="gold" style="font-weight:900">★ 37</div></div>
+        <div class="map">
+          <svg width="360" height="330" style="position:absolute;inset:0" viewBox="0 0 360 330"><path d="M250 300 C 120 280, 110 230, 180 200 S 260 130, 160 100 S 90 40, 180 20" fill="none" stroke="#2b3650" stroke-width="4" stroke-dasharray="2 10" stroke-linecap="round"/><path d="M250 300 C 120 280, 110 230, 180 200" fill="none" stroke="#e8b84a" stroke-width="4" stroke-linecap="round"/></svg>
+          <div class="node done" style="right:110px;top:300px">12</div><div class="stars gold" style="right:110px;top:330px">★★★</div>
+          <div class="node done" style="right:220px;top:254px">13</div><div class="stars gold" style="right:220px;top:284px">★★<span style="color:#34405c">★</span></div>
+          <div class="node cur" style="right:180px;top:200px">14</div>
+          <div class="node lock" style="right:126px;top:150px">15</div>
+          <div class="node lock" style="right:200px;top:100px">16</div>
+          <div class="node boss" style="right:180px;top:34px"><span style="transform:rotate(-45deg);color:#a78bfa">MU</span></div>
+        </div>
+        <div class="card" style="padding:12px 16px"><div class="between"><div><div style="font-weight:900">אימון משיכה · 35′</div><div class="muted">3 משימות · כוכב לכל אחת</div></div><div class="gold" style="font-size:18px">☆☆☆</div></div></div>
+        <div class="cta">צא לתחנה 14</div>
+      </div></div>
+      <div class="cap">מסך היום: רואים איפה אתה על המפה, כמה כוכבים חסרים, ואת הבוס בסוף.</div></div>
+
+    <div class="col"><div class="phone"><div class="status"><span>10:05</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="chap">תחנה 14 · משימות</div>
+        <div class="card">
+          <div class="obj"><div class="box ok"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1a1206" stroke-width="4"><path d="M5 12l5 5L20 7"/></svg></div><div style="flex:1">השלם את כל הסטים</div><span class="gold">★</span></div>
+          <div class="obj"><div class="box"></div><div style="flex:1">8 חזרות בסט הכבד</div><span class="muted">☆</span></div>
+          <div class="obj" style="border:0"><div class="box"></div><div style="flex:1">עבור את הנפח של תחנה 13</div><span class="muted">☆</span></div>
+        </div>
+        <div style="text-align:center;margin-top:6px"><div class="muted">מתח רחב · סט 3 / 3 · הסט הכבד</div>
+          <div class="num" style="font-size:150px;line-height:.9;margin-top:6px">7</div>
+          <div class="row" style="justify-content:center;gap:30px;margin-top:4px"><div class="card" style="padding:10px 22px;font-size:24px;font-weight:900">−</div><div class="card" style="padding:10px 22px;font-size:24px;font-weight:900">+</div></div></div>
+        <div><div class="between muted" style="margin-bottom:6px"><span>נפח היום</span><span dir="ltr">58 / 61</span></div><div class="bar"><i style="width:92%"></i></div></div>
+        <div class="cta">רשום סט</div>
+      </div></div>
+      <div class="cap">באמצע אימון: שלוש משימות ברורות שכל אחת שווה כוכב, ופס שמראה כמה חסר לכוכב השלישי.</div></div>
+
+    <div class="col"><div class="phone"><div class="status"><span>10:30</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="chap" style="text-align:center;margin-top:12px">תחנה 14 הושלמה</div>
+        <div class="row gold" style="justify-content:center;gap:6px;margin-top:4px"><span class="bigstar" style="transform:translateY(10px) rotate(12deg)">★</span><span class="bigstar" style="font-size:76px">★</span><span class="bigstar" style="transform:translateY(10px) rotate(-12deg);color:#2b3650">★</span></div>
+        <div style="text-align:center"><div style="font-size:24px;font-weight:900">2 כוכבים</div><div class="muted">חסרה חזרה אחת לכוכב השלישי. אפשר לחזור לתחנה.</div></div>
+        <div class="loot"><div class="badge"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#e8b84a" stroke-width="2"><path d="M12 2l3 6 6 1-4.5 4 1 6L12 16l-5.5 3 1-6L3 9l6-1z"/></svg></div>
+          <div><div style="font-weight:900">תג חדש: "אחיזת ברזל"</div><div class="muted">40 שניות תלייה, 3 פעמים</div></div></div>
+        <div class="card"><div class="between" style="margin-bottom:8px"><span style="font-weight:800">הבוס: Muscle-up</span><span class="muted">6 תחנות</span></div><div class="bar"><i style="width:70%;background:#a78bfa"></i></div></div>
+        <div class="cta">המשך במפה</div>
+      </div></div>
+      <div class="cap">סוף אימון: כוכבים שנוחתים אחד אחד, תג אם הרווחת, וכמה תחנות נשארו עד הבוס.</div></div>
+  </div>
+</div>
+</body></html>

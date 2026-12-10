@@ -6,7 +6,6 @@ import { ArrowLeft, Save } from 'lucide-react';
 import Link from 'next/link';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import Button from '@/components/ui/Button';
-import AppNavbar from '@/components/app/AppNavbar';
 import type { Dictionary } from '@/lib/i18n/dictionaries';
 
 type FormData = {
@@ -24,11 +23,10 @@ type FormData = {
 interface Props {
   userId:      string;
   initialData: FormData;
-  nav:         Dictionary['nav'];
   t:           Dictionary['editProfile'];
 }
 
-export default function EditProfileForm({ userId, initialData, nav, t }: Props) {
+export default function EditProfileForm({ userId, initialData, t }: Props) {
   const router  = useRouter();
   const supabase = createSupabaseBrowserClient();
 
@@ -70,24 +68,22 @@ export default function EditProfileForm({ userId, initialData, nav, t }: Props) 
   };
 
   return (
-    <div className="min-h-screen bg-slate-950">
-      <AppNavbar labels={nav} />
-
-      <main className="mx-auto max-w-lg px-6 pt-28 pb-20">
+    <div className="min-h-screen bg-ink">
+      <main className="mx-auto max-w-[480px] px-[18px] pt-4 pb-20">
         <Link
           href="/profile"
-          className="mb-6 flex items-center gap-1.5 text-xs text-slate-500 transition-colors hover:text-slate-300"
+          className="mb-6 flex items-center gap-1.5 text-xs text-muted transition-colors hover:text-soft"
         >
           <ArrowLeft size={13} className="rtl:rotate-180" />
           {t.back}
         </Link>
 
-        <h1 className="mb-8 text-3xl font-black uppercase tracking-tight text-white">
+        <h1 className="mb-6 text-[28px] font-black leading-tight text-paper">
           {t.title}
         </h1>
 
         {error && (
-          <div className="mb-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <div className="mb-5 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
             {error}
           </div>
         )}
@@ -166,7 +162,7 @@ export default function EditProfileForm({ userId, initialData, nav, t }: Props) 
 
           <Field label={t.instagram}>
             <div className="relative">
-              <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-sm text-slate-500">@</span>
+              <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-sm text-muted">@</span>
               <input
                 type="text"
                 value={(form.instagram_handle ?? '').replace(/^@/, '')}
@@ -214,12 +210,12 @@ export default function EditProfileForm({ userId, initialData, nav, t }: Props) 
 }
 
 const inputCls =
-  'w-full rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 transition-all focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/20';
+  'w-full rounded-lg border border-line-2 bg-raised px-3.5 py-2.5 text-sm text-paper placeholder:text-muted/70 transition-all focus:border-ember/60 focus:outline-none focus:ring-2 focus:ring-ember';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-widest text-slate-400">
+      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-widest text-muted">
         {label}
       </label>
       {children}

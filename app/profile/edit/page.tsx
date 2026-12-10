@@ -16,5 +16,5 @@ export default async function EditProfilePage() {
     .single();
 
   const { t } = await getI18n();
-  return <EditProfileForm userId={user.id} initialData={profile ?? {}} nav={t.nav} t={t.editProfile} />;
+  return <EditProfileForm userId={user.id} initialData={profile ?? {}} t={t.editProfile} />;
 }

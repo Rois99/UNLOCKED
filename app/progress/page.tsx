@@ -1,142 +1,234 @@
-import { Flame, TrendingUp } from 'lucide-react';
-import AppNavbar from '@/components/app/AppNavbar';
+import Link from 'next/link';
+import AppShell from '@/components/app/AppShell';
+import Avatar from '@/components/avatar/Avatar';
+import Tabs from '@/components/ui/Tabs';
+import { FlameIcon, PencilIcon, StarIcon } from '@/components/ui/icons';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
-import { localName } from '@/lib/i18n/dictionaries';
-import { buildSeries, weeklySummary, weekStart, type FinishedWorkout } from '@/lib/progress';
-import ExerciseChart, { type ChartSeries } from './ExerciseChart';
+import { localName, type Dictionary } from '@/lib/i18n/dictionaries';
+import { buildSeries, weeklySummary, weekStart } from '@/lib/progress';
+import { loadHistory, loadPlannedWeeks, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { loadPeriod } from '@/lib/training/period';
+import { loadContent } from '@/lib/training/plan';
+import { loadGoals } from '@/lib/training/goals';
+import { FROZEN_PARTS, muscleLevels, summarize, type LoggedSet, type Muscle } from '@/lib/training/muscles';
+import { parseLook } from '@/lib/avatar';
+import { workoutsPerWeek } from '@/lib/social/streak';
+import type { BodyArea } from '@/types';
+import ExercisePanel from './ExercisePanel';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
 
-/** Workouts needed before a trend is shown (no made-up numbers before that). */
-const MIN_WORKOUTS_FOR_TREND = 2;
-
-type WorkoutRow = {
-  id: string; started_at: string | null; finished_at: string | null;
-  workout_exercises: { exercise_id: string; status: string; workout_sets: { actual_value: number | null }[] }[];
-};
+const DAY_OFFSETS = [0, 3, 6];
+/** Groups named first in "got little" lines: the big ones a plan can bring forward. */
+const MAJOR: Muscle[] = ['quads', 'hams', 'glutes', 'chest', 'lats', 'delts', 'abs', 'triceps', 'biceps'];
 
 export default async function ProgressPage() {
-  const user = { id: await requireUserId() };
-
+  const userId = await requireUserId();
   const { locale, t } = await getI18n();
-  const tp = t.progressPage;
+  const p = t.progressScreen;
 
-  const thisSunday = weekStart(new Date());
-  const [{ data: rows }, { data: exercises }, { data: goals }, { data: schedule }, { data: override }] = await Promise.all([
-    supabaseAdmin
-      .from('workouts')
-      .select('id, started_at, finished_at, workout_exercises(exercise_id, status, workout_sets(actual_value))')
-      .eq('user_id', user.id)
-      .in('status', ['completed', 'partial'])
-      .not('finished_at', 'is', null),
-    supabaseAdmin.from('exercises').select('id, name, name_he'),
-    supabaseAdmin
-      .from('user_goals')
-      .select('priority, kind, exercise_id, target_value, skills(exercise_id, target_value)')
-      .eq('user_id', user.id)
-      .is('archived_at', null)
-      .order('priority'),
-    supabaseAdmin.from('user_schedules').select('training_days').eq('user_id', user.id).maybeSingle(),
-    supabaseAdmin.from('schedule_overrides').select('training_days').eq('user_id', user.id)
-      .eq('week_start', thisSunday.toISOString().slice(0, 10)).maybeSingle(),
+  const [history, plan, goals, { exById }, { data: profile }, { data: frozenRows }, period, plannedWeeks] = await Promise.all([
+    loadHistory(userId),
+    loadWeekPlan(userId),
+    loadGoals(userId, locale),
+    loadContent(),
+    supabaseAdmin.from('profiles').select('avatar').eq('id', userId).maybeSingle(),
+    supabaseAdmin.from('frozen_areas').select('area').eq('user_id', userId).is('released_at', null),
+    loadPeriod(userId),
+    loadPlannedWeeks(userId),
   ]);
 
-  const workouts: FinishedWorkout[] = ((rows ?? []) as WorkoutRow[]).map((w) => ({
-    id: w.id,
-    started_at: w.started_at,
-    finished_at: w.finished_at!,
-    exercises: w.workout_exercises
-      .filter((e) => e.status === 'done')
-      .map((e) => ({
-        exercise_id: e.exercise_id,
-        values: e.workout_sets.map((s) => s.actual_value).filter((v): v is number => v !== null),
-      })),
+  const now = new Date();
+  const look = parseLook(profile?.avatar);
+  const frozenAreas = (frozenRows ?? []).map((f) => f.area as BodyArea);
+  const frozenParts = frozenAreas.flatMap((a) => FROZEN_PARTS[a] ?? []);
+
+  // ── Muscle map ─────────────────────────────────────────────────────────
+  const sets: LoggedSet[] = history.flatMap((w) => w.exercises.flatMap((e) => {
+    const ex = exById.get(e.exerciseId);
+    return ex ? e.sets.map((s) => ({ loggedAt: s.loggedAt, primary: ex.primary_muscle, secondary: ex.secondary_muscles })) : [];
   }));
-
-  // ── Not enough data yet ────────────────────────────────────────────────
-  if (workouts.length < MIN_WORKOUTS_FOR_TREND) {
+  const names = (ms: Muscle[]) => listJoin(ms.slice(0, 2).map((m) => p.muscles[m]), locale);
+  const mapPanels = DAY_OFFSETS.map((days) => {
+    const levels = muscleLevels(sets, new Date(now.getTime() - days * 86_400_000));
+    const { worked, idle } = summarize(levels);
+    const insight = worked.length === 0
+      ? (days === 0 ? p.insightNone : p.insightCold(days))
+      : days === 0
+        ? p.insightTop(capitalize(names(worked)), capitalize(names(MAJOR.filter((m) => idle.includes(m)))))
+        : p.insightPast(days, names(worked));
     return (
-      <Shell t={t}>
-        <div className="rounded-xl border border-dashed border-slate-700 p-6 text-center">
-          <TrendingUp className="mx-auto text-slate-600" size={28} />
-          <p className="mt-3 text-sm font-semibold text-white">{tp.moreWorkouts(MIN_WORKOUTS_FOR_TREND - workouts.length)}</p>
-          <p className="mt-1 text-sm text-slate-400">{tp.trendBody}</p>
+      <div key={days}>
+        <div className="mt-3.5 grid grid-cols-2 gap-3">
+          <figure>
+            <Avatar view="front" look={look} levels={levels} frozen={frozenParts} label={t.avatar.front} className="mx-auto max-h-[316px]" />
+            <figcaption className="mt-1 text-center text-[11px] text-muted">{p.front}</figcaption>
+          </figure>
+          <figure>
+            <Avatar view="back" look={look} levels={levels} frozen={frozenParts} label={t.avatar.backView} className="mx-auto max-h-[316px]" />
+            <figcaption className="mt-1 text-center text-[11px] text-muted">{p.back}</figcaption>
+          </figure>
         </div>
-      </Shell>
+        <Legend p={p} frozen={frozenAreas.map((a) => t.areas[a]).join(', ')} />
+        <p className="mt-3 rounded-xl bg-ink px-3 py-2.5 text-[13px] leading-normal text-soft">{insight}</p>
+      </div>
     );
-  }
+  });
 
-  // ── Series per exercise, goal exercises first (in priority order) ─────
-  const series = buildSeries(workouts);
-  const exName = new Map((exercises ?? []).map((e) => [e.id, localName(e, locale)]));
-  type GoalRow = { kind: string; exercise_id: string | null; target_value: number | null; skills: { exercise_id: string | null; target_value: number | null } | null };
-  const goalFor = new Map<string, number>();
-  const goalOrder: string[] = [];
-  for (const g of (goals ?? []) as unknown as GoalRow[]) {
-    const ex  = g.kind === 'trophy' ? g.skills?.exercise_id : g.exercise_id;
-    const val = g.kind === 'trophy' ? g.skills?.target_value : g.target_value;
-    if (ex && val) { goalFor.set(ex, val); goalOrder.push(ex); }
-  }
-  const lastDate = (s: (typeof series)[number]) => Date.parse(s.points[s.points.length - 1].date);
-  const chartSeries: ChartSeries[] = series
+  // ── This week ──────────────────────────────────────────────────────────
+  const finished = toFinished(history);
+  const series   = buildSeries(finished);
+  const planned  = plan.days.length;
+  const week     = weeklySummary(finished, series, plannedWeeks, now, period.frozen);
+  const sunday   = weekStart(now).getTime();
+  const thisWeek = history.filter((w) => Date.parse(w.finishedAt) >= sunday);
+  const setsThisWeek = thisWeek.reduce((n, w) => n + w.exercises.reduce((m, e) => m + e.sets.length, 0), 0);
+  const perWeek  = workoutsPerWeek(history, 9, now);   // index 0 = this week
+
+  // ── By exercise: goal exercises first ─────────────────────────────────
+  const goalFor = new Map(goals.flatMap((g) => (g.exerciseId && g.target ? [[g.exerciseId, g.target] as const] : [])));
+  const order   = goals.map((g) => g.exerciseId);
+  const charted = series
+    .filter((s) => s.points.length >= 2)
     .sort((a, b) => {
-      const ga = goalOrder.indexOf(a.exerciseId), gb = goalOrder.indexOf(b.exerciseId);
+      const ga = order.indexOf(a.exerciseId), gb = order.indexOf(b.exerciseId);
       if (ga !== -1 || gb !== -1) return (ga === -1 ? 99 : ga) - (gb === -1 ? 99 : gb);
-      return lastDate(b) - lastDate(a);
+      return b.points.length - a.points.length;
     })
-    .map((s) => ({ exerciseId: s.exerciseId, name: exName.get(s.exerciseId) ?? s.exerciseId, goal: goalFor.get(s.exerciseId) ?? null, points: s.points }));
+    .slice(0, 6);
+  const exName = (id: string) => localName(exById.get(id), locale) || id;
 
-  // ── Weekly summary ─────────────────────────────────────────────────────
-  const planned = (override?.training_days ?? schedule?.training_days ?? []).length;
-  const week    = weeklySummary(workouts, series, planned);
-  const fmt     = (d: Date) => d.toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'numeric' });
-  const volDiff = week.thisWeek.volume - week.lastWeek.volume;
+  // ── Recent personal bests ─────────────────────────────────────────────
+  const recent = series
+    .flatMap((s) => s.points.filter((x) => x.isRecord.best).map((x) => ({ id: s.exerciseId, value: x.best, date: x.date })))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
+    .slice(0, 3);
+  const ago = (iso: string) => p.ago(Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 86_400_000)));
 
   return (
-    <Shell t={t}>
-      <section className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-        {/* The date range is isolated left-to-right so it doesn't flip inside Hebrew text. */}
-        <h2 className="text-sm font-bold text-white">{tp.weekTitle(`⁦${fmt(week.weekStart)}–${fmt(week.weekEnd)}⁩`)}</h2>
-        {planned === 0 && <p className="text-xs text-slate-500">{tp.noPlan}</p>}
-        <div className="grid grid-cols-2 gap-2">
-          <Tile label={tp.workouts} value={planned > 0 ? `${week.thisWeek.workouts} / ${planned}` : `${week.thisWeek.workouts}`}
-            sub={week.streak > 0 ? <span className="flex items-center gap-1 text-emerald-400"><Flame size={12} />{tp.streak}: {tp.weeks(week.streak)}</span> : null} />
-          <Tile label={tp.volumeLabel} value={`${week.thisWeek.volume}`}
-            sub={<span className={volDiff >= 0 ? 'text-emerald-400' : 'text-slate-400'}>{tp.vsLastWeek(volDiff)}</span>} />
-          <Tile label={tp.minutes} value={`${week.thisWeek.minutes}`} sub={<span className="text-slate-500">{tp.min}</span>} />
-          <Tile label={tp.records} value={`${week.thisWeek.records}`} sub={null} />
+    <AppShell active="progress" nav={t.nav}>
+      <header className="flex items-end justify-between px-[18px] pt-[22px]">
+        <h1 className="text-4xl font-black leading-none">{p.title}</h1>
+        {week.streak > 0 && (
+          <span className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-soft">{p.weekOf(week.streak)}</span>
+        )}
+      </header>
+
+      {history.length === 0 && (
+        <section className="mx-[18px] mt-[18px] rounded-[20px] border border-dashed border-line-2 p-5 text-center">
+          <p className="text-sm font-bold">{p.moreWorkouts(2)}</p>
+          <p className="mt-1 text-[13px] text-muted">{p.trendBody}</p>
+        </section>
+      )}
+
+      {/* ── Muscle map ───────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-[18px] rounded-[20px] border border-line bg-surface p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-extrabold">{p.recentTitle}</h2>
+            <div className="mt-0.5 text-xs text-muted">{p.recentSub}</div>
+          </div>
+          <Link href="/profile/avatar" className="flex h-8 flex-none items-center gap-[5px] rounded-[9px] border border-line-2 px-2.5 text-xs font-bold text-paper hover:border-line-3">
+            <PencilIcon />{p.editAvatar}
+          </Link>
         </div>
-        <p className="text-xs text-slate-500">{tp.monthCompare(week.monthAgo.workouts, week.monthAgo.volume)}</p>
+        <div className="mt-3.5">
+          <Tabs label={p.recentTitle} labels={[...p.days]} panels={mapPanels} />
+        </div>
       </section>
 
-      <ExerciseChart locale={locale} series={chartSeries} />
-    </Shell>
+      {/* ── This week ────────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-base font-extrabold">{p.weekTitle}</h2>
+          <span className="text-xs text-muted">{t.weekdaysShort[0]}–{t.weekdaysShort[now.getDay()]}</span>
+        </div>
+        <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+          <Big value={planned > 0 ? `${week.thisWeek.workouts}/${planned}` : `${week.thisWeek.workouts}`} label={p.workouts} />
+          <Big value={setsThisWeek} label={p.sets} />
+          <Big value={week.thisWeek.volume} label={p.reps} />
+          <Big value={week.thisWeek.minutes} label={p.minutes} />
+        </div>
+        <div className="mt-3.5 flex items-center gap-2.5 border-t border-line pt-3">
+          <FlameIcon size={18} className="flex-none text-ember" />
+          <span className="whitespace-nowrap text-[13px] font-bold">{p.streak(week.streak)}</span>
+          <div className="grid flex-1 grid-cols-9 gap-[3px]" aria-hidden>
+            {[...perWeek].reverse().map((n, i) => {
+              const current = i === perWeek.length - 1;
+              const met = planned > 0 && n >= planned;
+              return <i key={i} className={`h-2 rounded-[2px] ${met ? 'bg-ember' : current ? 'border-[1.5px] border-ember' : 'bg-line-2'}`} />;
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ── By exercise ──────────────────────────────────────────── */}
+      {charted.length > 0 && (
+        <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
+          <h2 className="mb-3 text-base font-extrabold">{p.byExercise}</h2>
+          <Tabs variant="chips" label={p.byExercise}
+            labels={charted.map((s) => exName(s.exerciseId))}
+            panels={charted.map((s) => (
+              <ExercisePanel key={s.exerciseId} name={exName(s.exerciseId)} points={s.points}
+                goal={goalFor.get(s.exerciseId) ?? null} p={p} now={now.getTime()} />
+            ))} />
+        </section>
+      )}
+
+      {/* ── Recent bests ─────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
+        <h2 className="text-base font-extrabold">{p.recentPrs}</h2>
+        {recent.length === 0 ? (
+          <p className="pt-3 text-[13px] text-muted">{p.noPrs}</p>
+        ) : recent.map((r, i) => (
+          <div key={`${r.id}-${r.date}`} className={`flex items-center gap-3 py-3 ${i < recent.length - 1 ? 'border-b border-line' : 'pb-0'}`}>
+            <StarIcon className="text-gold" />
+            <span className="flex-1 text-sm font-bold">{exName(r.id)}</span>
+            <span className="num text-[15px]">{r.value}</span>
+            <span className="w-16 text-end text-xs text-muted">{ago(r.date)}</span>
+          </div>
+        ))}
+      </section>
+    </AppShell>
   );
 }
 
-function Shell({ t, children }: { t: Awaited<ReturnType<typeof getI18n>>['t']; children: React.ReactNode }) {
+function Big({ value, label }: { value: number | string; label: string }) {
   return (
-    <div className="min-h-screen bg-slate-950">
-      <AppNavbar labels={t.nav} />
-      <main className="mx-auto max-w-xl px-5 pt-24 pb-28 space-y-5">
-        <h1 className="text-4xl font-black uppercase tracking-tight text-white" style={{ fontFamily: 'var(--font-condensed)' }}>
-          {t.progressPage.title}
-        </h1>
-        {children}
-      </main>
+    <div>
+      <div className="num text-[22px]">{value}</div>
+      <div className="text-[11px] text-muted">{label}</div>
     </div>
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: React.ReactNode }) {
+function Legend({ p, frozen }: { p: Dictionary['progressScreen']; frozen: string }) {
   return (
-    <div className="rounded-lg bg-slate-950/60 p-3">
-      <p className="text-[11px] text-slate-500">{label}</p>
-      <p className="text-2xl font-bold tabular-nums text-white">{value}</p>
-      {sub && <div className="mt-0.5 text-[11px]">{sub}</div>}
-    </div>
+    <>
+      <div className="mt-3.5 flex items-center gap-2.5 text-[11px] text-muted">
+        <span>{p.rest}</span>
+        <div className="flex h-2 flex-1 overflow-hidden rounded" aria-hidden>
+          <i className="flex-1 bg-[#34353B]" /><i className="flex-1 bg-[#5C3517]" /><i className="flex-1 bg-[#9A4818]" /><i className="flex-1 bg-[#DD611C]" /><i className="flex-1 bg-[#FF8A3D]" />
+        </div>
+        <span>{p.workedToday}</span>
+      </div>
+      {frozen && (
+        <div className="mt-2 flex items-center gap-2 text-[11px] text-muted">
+          <span className="h-2.5 w-3.5 rounded-[3px] border border-dashed border-frozen-line bg-frozen" />{p.frozen(frozen)}
+        </div>
+      )}
+    </>
   );
+}
+
+function listJoin(items: string[], locale: string): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return locale === 'he' ? `${items[0]} ו${items[1]}` : `${items[0]} and ${items[1]}`;
+}
+
+function capitalize(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }

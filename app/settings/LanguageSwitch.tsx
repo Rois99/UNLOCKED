@@ -51,17 +51,17 @@ export default function LanguageSwitch({ userId, current, labels }: Props) {
             aria-checked={value === l}
             disabled={saving}
             onClick={() => choose(l)}
-            className={`rounded-lg border px-4 py-2.5 text-sm font-semibold transition-colors ${
+            className={`h-11 rounded-[10px] border px-4 text-sm transition-colors ${
               value === l
-                ? 'border-cyan-500/60 bg-cyan-500/10 text-cyan-300'
-                : 'border-slate-700 text-slate-300 hover:border-slate-500'
+                ? 'border-paper bg-paper font-extrabold text-ink'
+                : 'border-line-2 text-soft hover:border-line-3'
             }`}
           >
             {labels[l]}
           </button>
         ))}
       </div>
-      {failed && <p className="text-xs text-red-400">{labels.error}</p>}
+      {failed && <p className="text-xs text-danger">{labels.error}</p>}
     </div>
   );
 }

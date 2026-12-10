@@ -1,58 +1,80 @@
 @import "tailwindcss";
 
-/* ── Dark mode via next-themes class strategy ─────────────────────────── */
-@custom-variant dark (&:where(.dark, .dark *));
+/*
+ * UNLOCKED design tokens, taken from the "full loop" design canvas.
+ * One dark theme: ink background, warm paper text, ember (orange) for action
+ * and streaks, gold for trophies, attempts and personal records.
+ */
+@theme {
+  --color-ink:          #0E0F11;   /* page background */
+  --color-surface:      #17181B;   /* cards */
+  --color-raised:       #1E1F23;   /* avatars, slots */
+  --color-line:         #25262B;   /* card borders */
+  --color-line-2:       #2C2D32;   /* button borders, empty bars */
+  --color-line-3:       #3A3B40;   /* dashed future days */
+  --color-divider:      #222327;   /* nav top border */
 
-/* ── Design tokens ────────────────────────────────────────────────────── */
-:root {
-  --background: #020617;   /* slate-950 */
-  --foreground: #f8fafc;   /* slate-50  */
-}
+  --color-paper:        #F4F2EF;   /* main text, light card */
+  --color-paper-2:      #E9E6E1;   /* inset on the light card */
+  --color-soft:         #C9C6C0;   /* secondary text on dark */
+  --color-muted:        #9A9893;   /* labels */
+  --color-dim:          #55534E;   /* muted text on paper */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans:       var(--font-sans);
-  --font-mono:       var(--font-mono);
-  --font-condensed:  var(--font-condensed);
+  --color-ember:        #FF6B1A;   /* primary action, streak */
+  --color-ember-2:      #FF8A3D;   /* links, active nav */
+  --color-ember-3:      #FFB37D;
+  --color-ember-ink:    #B4470D;   /* ember text on paper */
+  --color-ember-bg:     #2A1608;
+  --color-ember-line:   #5A2E0E;
+  --color-ember-soft:   #E8B48C;
+
+  --color-gold:         #E2B55A;   /* trophies, PRs, attempt day */
+  --color-gold-2:       #F0D08F;
+  --color-gold-ink:     #1A1405;
+  --color-gold-bg:      #1C1810;
+  --color-gold-line:    #5C4A22;
+  --color-gold-soft:    #B9A57A;
+  --color-gold-pale:    #D8C9A6;
+
+  --color-duo:          #3B3F8F;   /* training partner */
+  --color-frozen:       #2C4A66;
+  --color-frozen-line:  #8FB8E6;
+  --color-danger:       #F07A6A;
+
+  --font-sans: var(--font-heebo), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 }
 
 /* ── Base ─────────────────────────────────────────────────────────────── */
-html { scroll-behavior: smooth; }
+html { background: var(--color-ink); color-scheme: dark; -webkit-tap-highlight-color: transparent; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── Condensed headings (the "Gym" typography) ────────────────────────── */
-h1, h2, h3 {
-  font-family: var(--font-condensed), var(--font-sans), sans-serif;
+/* Numbers in the design are set in a monospaced face. */
+.num { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Keyboard focus that is visible on every surface. */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-ember-2);
+  outline-offset: 2px;
 }
 
-/* ── Gradient text utility ────────────────────────────────────────────── */
-.gradient-text {
-  background: linear-gradient(135deg, #22d3ee 0%, #818cf8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
+/* ── Motion (only transform/opacity, so it stays on the compositor) ───── */
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.08); opacity: 1 } 100% { transform: scale(1) } }
+.pop { animation: pop .7s cubic-bezier(.2, .8, .3, 1.2) both; }
 
-/* ── Node glow utilities (no-border Cyberpunk style) ─────────────────── */
-.glow-emerald {
-  box-shadow:
-    0 0 18px rgba(52, 211, 153, 0.55),
-    0 0 40px rgba(52, 211, 153, 0.20);
-}
-.glow-cyan {
-  box-shadow:
-    0 0 16px rgba(34, 211, 238, 0.40),
-    0 0 36px rgba(34, 211, 238, 0.15);
-}
-.glow-cyan-hover:hover {
-  box-shadow:
-    0 0 24px rgba(34, 211, 238, 0.65),
-    0 0 52px rgba(34, 211, 238, 0.25);
+@keyframes shine { 0%, 100% { opacity: .35 } 50% { opacity: .8 } }
+.shine { animation: shine 2.6s ease-in-out infinite; }
+
+@keyframes rise { from { transform: translateY(100%) } to { transform: none } }
+.sheet-in { animation: rise .22s cubic-bezier(.2, .8, .3, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pop, .shine, .sheet-in { animation: none; }
+  html { scroll-behavior: auto; }
 }

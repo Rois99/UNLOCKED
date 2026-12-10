@@ -16,22 +16,22 @@ const STATE_STYLES: Record<SkillState, {
   label: string;
 }> = {
   unlocked: {
-    circle: 'bg-emerald-500/20 glow-emerald',
+    circle: 'bg-gold/20 ',
     icon: CheckCircle2,
-    iconClass: 'text-emerald-400',
-    label: 'text-emerald-300',
+    iconClass: 'text-gold',
+    label: 'text-gold',
   },
   available: {
-    circle: 'bg-cyan-500/10 glow-cyan glow-cyan-hover cursor-pointer',
+    circle: 'bg-ember/10   cursor-pointer',
     icon: Plus,
-    iconClass: 'text-cyan-400',
-    label: 'text-slate-200',
+    iconClass: 'text-ember-2',
+    label: 'text-paper',
   },
   locked: {
-    circle: 'bg-slate-800/60 opacity-40 cursor-not-allowed',
+    circle: 'bg-raised opacity-40 cursor-not-allowed',
     icon: Lock,
-    iconClass: 'text-slate-600',
-    label: 'text-slate-600',
+    iconClass: 'text-muted/70',
+    label: 'text-muted/70',
   },
 };
 
@@ -59,7 +59,7 @@ export default function SkillNode({ skill, state, onClick, orLabel = 'OR' }: Ski
           <Icon size={24} className={s.iconClass} />
         </div>
         {showOrBadge && (
-          <span className="absolute -top-1 -right-1 rounded-full bg-amber-500 px-1.5 py-0.5 text-[8px] font-black uppercase leading-none tracking-wider text-slate-950">
+          <span className="absolute -top-1 -right-1 rounded-full bg-gold px-1.5 py-0.5 text-[8px] font-black uppercase leading-none tracking-wider text-ink">
             {orLabel}
           </span>
         )}
@@ -71,7 +71,6 @@ export default function SkillNode({ skill, state, onClick, orLabel = 'OR' }: Ski
           w-24 text-center text-[10px] font-bold uppercase leading-tight tracking-wide
           ${s.label}
         `}
-        style={{ fontFamily: 'var(--font-condensed)' }}
       >
         {skill.name}
       </span>

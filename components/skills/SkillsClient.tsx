@@ -7,13 +7,15 @@ import { buildDepsMap, dbRowToSkill, getSkillState } from '@/lib/skillUtils';
 import { computeLayout, CANVAS_SIZE, TREE_CENTER } from '@/data/treeLayouts';
 import TreeViewport     from './TreeViewport';
 import RadialSkillTree  from './RadialSkillTree';
-import UploadProofModal from './UploadProofModal';
+import UploadProofModal, { type SkillInfo, type SkillSheetLabels } from './UploadProofModal';
 
 interface SkillsClientProps {
   allSkills:        DbSkillRow[];
   allDeps:          DbDependencyRow[];
   unlockedSkillIds: string[];
   labels:           { dragHint: string; or: string };
+  info:             Record<string, SkillInfo>;
+  sheetLabels:      SkillSheetLabels;
 }
 
 export default function SkillsClient({
@@ -21,6 +23,8 @@ export default function SkillsClient({
   allDeps,
   unlockedSkillIds,
   labels,
+  info,
+  sheetLabels,
 }: SkillsClientProps) {
   // Pilot scope is calisthenics only; the gym tree stays in the data but is
   // not shown. Re-enable by restoring <TreeSwitcher> (components/skills/TreeSwitcher.tsx).
@@ -73,6 +77,8 @@ export default function SkillsClient({
       {pendingSkill && (
         <UploadProofModal
           skill={pendingSkill}
+          info={info[pendingSkill.id]}
+          labels={sheetLabels}
           onClose={() => setPendingSkill(null)}
         />
       )}

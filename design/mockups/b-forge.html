@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+body { background: #0c0a08; color: #f3ece2; }
+.phone { background: #0b0908; color: #f3ece2; border-color:#1d1916; }
+.phone::before { content:''; position:absolute; inset:0; pointer-events:none;
+  background: radial-gradient(360px 300px at 50% 105%, rgba(255,106,26,.22), transparent 70%),
+              repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px); }
+.lbl { font-size:12px; font-weight:800; letter-spacing:2.5px; color:#ff6a1a; }
+.big { font-family:'Barlow Condensed'; font-weight:800; line-height:.85; }
+.heat { height:10px; background:#1c1714; border-radius:2px; overflow:hidden; position:relative; }
+.heat i { position:absolute; inset:0 0 0 auto; background: linear-gradient(270deg,#ffb347,#ff6a1a 60%,#c2410c); box-shadow:0 0 18px #ff6a1a; }
+.chain { display:flex; gap:6px; } .chain i { flex:1; height:30px; border-radius:4px; background:#1c1714; border:1px solid #2a221d; display:grid; place-items:center; font-style:normal; font-size:11px; font-weight:700; color:#6b5f55; }
+.chain i.on { background: linear-gradient(180deg,#ff8a3d,#c2410c); border-color:#ff8a3d; color:#1a0d05; }
+.chain i.today { background:transparent; border:2px dashed #ff6a1a; color:#ff6a1a; }
+.brief { border-top:2px solid #ff6a1a; background:#14110f; padding:16px; }
+.line { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #241e1a; font-size:15px; }
+.line span { color:#a89b8f; font-family:'Barlow Condensed'; font-size:18px; font-weight:700; }
+.hold { margin-top:auto; position:relative; height:132px; display:grid; place-items:center; }
+.hold .btn { width:116px; height:116px; border-radius:50%; display:grid; place-items:center; text-align:center;
+  background: radial-gradient(circle at 50% 40%, #ff8a3d, #c2410c); color:#1a0d05; font-weight:900; font-size:17px; line-height:1.1;
+  box-shadow: 0 0 0 8px rgba(255,106,26,.12), 0 0 60px rgba(255,106,26,.5); }
+.boss { border:1px solid #ff6a1a; padding:6px 10px; font-size:12px; font-weight:900; letter-spacing:2px; color:#ff6a1a; display:inline-block; }
+.sets { display:flex; gap:8px; } .sets div { flex:1; padding:10px 0; text-align:center; background:#14110f; border:1px solid #241e1a; }
+.sets div b { display:block; font-family:'Barlow Condensed'; font-size:28px; }
+.sets div small { font-size:11px; color:#8a7d72; }
+.sets .cur { border-color:#ff6a1a; background:rgba(255,106,26,.08); }
+.wide { height:64px; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:900; background:#ff6a1a; color:#1a0d05; }
+.seal { width:150px; height:150px; margin: 0 auto; border-radius:50%; border:3px solid #ff6a1a; display:grid; place-items:center; text-align:center; position:relative;
+  box-shadow: inset 0 0 0 8px #0b0908, inset 0 0 0 10px rgba(255,106,26,.5), 0 0 50px rgba(255,106,26,.3); transform: rotate(-8deg); }
+.kv { display:flex; justify-content:space-between; padding:10px 0; border-bottom:1px solid #241e1a; }
+.kv b { font-family:'Barlow Condensed'; font-size:24px; }
+</style></head><body>
+<div class="board">
+  <div class="board-head">
+    <div>
+      <div class="board-title">ב · FORGE</div>
+      <div class="board-sub">שחור, ברזל ואש. בלי XP צבעוני. מה שמושך זה "החום": רצף שמתחמם ככל שמתמידים, ונכבה אם מפספסים. תחילת האימון היא טקס: לוחצים ומחזיקים את הכפתור עד שהוא נדלק.</div>
+    </div>
+    <div class="board-tag">DIRECTION B</div>
+  </div>
+  <div class="phones">
+    <div class="col"><div class="phone"><div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="between"><div class="lbl">UNLOCKED</div><div style="font-size:13px;color:#a89b8f">רועי</div></div>
+        <div style="display:flex;align-items:flex-end;gap:12px;margin-top:4px">
+          <div class="big" style="font-size:120px;color:#ff6a1a;text-shadow:0 0 30px rgba(255,106,26,.5)">13</div>
+          <div style="padding-bottom:12px"><div style="font-size:20px;font-weight:900">ימים בוערים</div><div style="font-size:13px;color:#a89b8f">השיא שלך: 21</div></div>
+        </div>
+        <div><div class="between" style="font-size:12px;color:#a89b8f;margin-bottom:6px"><span>חום</span><span>לוהט · 82°</span></div><div class="heat"><i style="width:82%"></i></div></div>
+        <div class="chain"><i class="on">א</i><i class="on">ב</i><i>ג</i><i class="on">ד</i><i class="on">ה</i><i class="today">ו</i><i>ש</i></div>
+        <div class="brief">
+          <div class="lbl" style="margin-bottom:6px">תדריך · אימון 27</div>
+          <div style="font-size:24px;font-weight:900;margin-bottom:6px">יום משיכה כבד</div>
+          <div class="line">מתח רחב<span>3×8</span></div>
+          <div class="line">מתח באחיזה צרה<span>3×6</span></div>
+          <div class="line" style="border:0">תלייה פסיבית<span>3×40″</span></div>
+        </div>
+        <div class="hold">
+          <svg width="132" height="132" style="position:absolute" viewBox="0 0 132 132"><circle cx="66" cy="66" r="62" fill="none" stroke="#2a221d" stroke-width="4"/><circle cx="66" cy="66" r="62" fill="none" stroke="#ffb347" stroke-width="4" stroke-dasharray="390" stroke-dashoffset="250" transform="rotate(-90 66 66)"/></svg>
+          <div class="btn">החזק<br>להדליק</div>
+        </div>
+      </div></div>
+      <div class="cap">מסך היום: הרצף הוא הגיבור. הכפתור מתמלא בהחזקה, כמו להצית מנוע.</div></div>
+
+    <div class="col"><div class="phone"><div class="status"><span>10:02</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="between"><div class="lbl">2 / 3 · משיכה</div><div style="font-size:13px;color:#a89b8f">12:40</div></div>
+        <div style="font-size:30px;font-weight:900;line-height:1.1">מתח רחב</div>
+        <div class="boss">הסט הכבד</div>
+        <div style="text-align:center;margin:10px 0 0">
+          <div class="big" style="font-size:190px;color:#f3ece2">8</div>
+          <div style="font-size:14px;color:#a89b8f;margin-top:8px">חזרות · בפעם הקודמת עשית 7</div>
+        </div>
+        <div class="sets"><div><b style="color:#ff8a3d">8</b><small>סט 1 ✓</small></div><div class="cur"><b>—</b><small>סט 2</small></div><div><b style="color:#4a3f37">—</b><small>סט 3</small></div></div>
+        <div class="row" style="justify-content:space-between;font-size:26px;font-weight:900">
+          <div style="width:70px;height:56px;border:1px solid #3a2f28;display:grid;place-items:center">−</div>
+          <div style="font-size:13px;font-weight:500;color:#a89b8f">החלק לשינוי</div>
+          <div style="width:70px;height:56px;border:1px solid #3a2f28;display:grid;place-items:center">+</div></div>
+        <div class="wide" style="margin-top:auto">נעול · 8</div>
+      </div></div>
+      <div class="cap">באמצע אימון: טיפוגרפיה ענקית, מסגרת "הסט הכבד" כאתגר, והשוואה לפעם הקודמת.</div></div>
+
+    <div class="col"><div class="phone"><div class="status"><span>10:30</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="lbl" style="text-align:center;margin-top:12px">אימון 27 נחתם</div>
+        <div class="seal"><div><div class="big" style="font-size:56px;color:#ff6a1a">14</div><div style="font-size:12px;font-weight:800;letter-spacing:2px">ימים בוערים</div></div></div>
+        <div style="text-align:center;font-size:22px;font-weight:900;margin-top:6px">החום עלה ל־88°</div>
+        <div style="text-align:center;font-size:13px;color:#a89b8f;margin-top:-8px">עוד 7 ימים ואתה עובר את השיא</div>
+        <div style="margin-top:6px">
+          <div class="kv"><span>נפח משיכה</span><b>66 <small style="font-size:14px;color:#ff8a3d" dir="ltr">+9%</small></b></div>
+          <div class="kv"><span>הסט הכבד</span><b>8 <small style="font-size:14px;color:#ff8a3d">שיא</small></b></div>
+          <div class="kv"><span>זמן</span><b>29′</b></div>
+        </div>
+        <div class="wide" style="margin-top:auto;background:transparent;border:1px solid #ff6a1a;color:#ff6a1a">שלח חום לעילי</div>
+      </div></div>
+      <div class="cap">סוף אימון: חותמת של היום, החום שעלה, ומרחק מהשיא. בלי קונפטי.</div></div>
+  </div>
+</div>
+</body></html>

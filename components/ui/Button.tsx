@@ -7,11 +7,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<string, string> = {
   primary:
-    'bg-cyan-500 text-slate-950 font-bold hover:bg-cyan-400 active:bg-cyan-600 shadow-[0_0_20px_rgba(34,211,238,0.3)] hover:shadow-[0_0_32px_rgba(34,211,238,0.5)]',
+    'bg-ember text-ink font-bold hover:bg-ember-2 active:bg-ember shadow-[0_0_20px_rgba(34,211,238,0.3)] hover:shadow-[0_0_32px_rgba(34,211,238,0.5)]',
   outline:
-    'border border-cyan-500/40 text-cyan-400 hover:bg-cyan-500/10 hover:border-cyan-400/60',
+    'border border-ember/40 text-ember-2 hover:bg-ember/10 hover:border-ember',
   ghost:
-    'text-slate-400 hover:text-white hover:bg-slate-800/60',
+    'text-muted hover:text-paper hover:bg-raised',
 };
 
 const sizeClasses: Record<string, string> = {

@@ -96,6 +96,27 @@ export interface ProgressionStage {
   notes:        string | null;
 }
 
+/** An accessory (variation or support) exercise for a goal; rotates between workouts. */
+export interface GoalAccessory {
+  goal_id:      string;
+  exercise_id:  string;
+  /** Offered from this stage of the goal's track up to max_stage (null = no upper limit). */
+  min_stage:    number;
+  max_stage:    number | null;
+  /** Offered only while today's main exercise is planned at or above min_main / below max_main. */
+  min_main:     number | null;
+  max_main:     number | null;
+  sets:         number;
+  target_min:   number;
+  target_max:   number;
+  rest_seconds: number;
+  /** First time: this share of today's main planned value (null = start at target_min). */
+  scale:        number | null;
+  sort_order:   number;
+}
+
+export type ExerciseRole = 'main' | 'accessory';
+
 export interface UserGoal {
   id:            string;
   user_id:       string;
@@ -107,6 +128,10 @@ export interface UserGoal {
   exercise_id:   string | null;   // kind = 'personal'
   target_value:  number | null;   // kind = 'personal'
   current_stage: number;
+  /** Opening-check number for the current stage's exercise; cleared when the stage changes. */
+  baseline_value?: number | null;
+  /** When baseline_value was given; sessions logged before it are ignored for planning. */
+  baseline_at?: string | null;
   created_at:    string;
   archived_at:   string | null;
 }

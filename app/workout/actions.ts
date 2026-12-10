@@ -7,8 +7,10 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import {
-  applyProgression, closeStaleWorkouts, createWorkout, fits, insertExercise, loadContent, loadFitContext,
+  applyProgression, closeStaleWorkouts, createWorkout, fits, insertExercise, loadContent, lastPerformances, loadFitContext, openAccessories,
 } from '@/lib/training/plan';
+import { todaysLocation } from '@/lib/training/location';
+import { accessoryValue } from '@/lib/training/rules';
 import type { BodyArea, EndReason, Feedback, SwapReason } from '@/types';
 
 const AREAS: BodyArea[]       = ['shoulder', 'elbow', 'wrist', 'lower_back', 'hip', 'knee', 'ankle', 'neck'];
@@ -32,7 +34,7 @@ async function ownWorkout(userId: string, workoutId: string) {
 async function ownExercise(userId: string, weId: string) {
   const { data } = await supabaseAdmin
     .from('workout_exercises')
-    .select('*, workouts!inner(user_id, status)')
+    .select('*, workouts!inner(user_id, status, location_id)')
     .eq('id', weId)
     .eq('workouts.user_id', userId)
     .maybeSingle();
@@ -40,8 +42,8 @@ async function ownExercise(userId: string, weId: string) {
   return data;
 }
 
-/** Opens today's workout, or the one already in progress. */
-export async function startWorkout() {
+/** Opens today's workout, or the one already in progress. `short` starts the short version. */
+export async function startWorkout(formData?: FormData) {
   const user = await requireUser();
   await closeStaleWorkouts(user.id);
 
@@ -50,8 +52,12 @@ export async function startWorkout() {
     .order('started_at', { ascending: false }).limit(1).maybeSingle();
   if (open) redirect(`/workout/${open.id}`);
 
+  // Starting a workout answers the partner's push.
+  await supabaseAdmin.from('partner_nudges').update({ seen_at: new Date().toISOString() }).eq('to_id', user.id).is('seen_at', null);
+
   const { locale, t } = await getI18n();
-  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale));
+  const short = formData?.get('short') === '1';
+  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), { short, locationId: await todaysLocation(user.id), language: locale === 'he' ? 'he' : 'en' });
   redirect(`/workout/${id}`);
 }
 
@@ -93,13 +99,40 @@ export async function swapExercise(weId: string, reason: SwapReason, newExercise
   if (!REASONS.includes(reason)) throw new Error('Invalid reason');
   const we = await ownExercise(user.id, weId);
 
-  const [{ stages, exById }, fit, { data: goal }] = await Promise.all([
+  const [{ stages, exById, accessories }, fit, { data: goal }] = await Promise.all([
     loadContent(),
-    loadFitContext(user.id),
+    loadFitContext(user.id, (we.workouts as { location_id: string | null }).location_id),
     supabaseAdmin.from('user_goals').select('current_stage').eq('user_id', user.id).eq('goal_id', we.goal_id).is('archived_at', null).maybeSingle(),
   ]);
+  const ex = exById.get(newExerciseId);
+
+  // An accessory swaps for another accessory of the same goal.
+  if (we.role === 'accessory') {
+    const acc = openAccessories(we.goal_id, goal?.current_stage ?? 1, undefined, accessories, exById, fit.ctx)
+      .find((a) => a.exercise_id === newExerciseId);
+    if (!acc) throw new Error('Not an allowed alternative');
+    // Same start as the planner: its last session, or a share of today's main exercise.
+    const [{ data: main }, lasts] = await Promise.all([
+      supabaseAdmin.from('workout_exercises').select('exercise_id, workout_sets(planned_value)')
+        .eq('workout_id', we.workout_id).eq('goal_id', we.goal_id).eq('role', 'main').neq('status', 'swapped').limit(1).maybeSingle(),
+      lastPerformances(user.id, [newExerciseId], we.workout_id),
+    ]);
+    const last = lasts.get(newExerciseId) ?? null;
+    const mainEx = main ? exById.get(main.exercise_id) : undefined;
+    const sameMeasure = mainEx && ex && mainEx.measure_type.startsWith('reps') === ex.measure_type.startsWith('reps');
+    const planned = accessoryValue({
+      last: last ? Math.max(...last.values) : null,
+      feltEasy: Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy')),
+      mainPlanned: sameMeasure ? (main!.workout_sets as { planned_value: number | null }[])[0]?.planned_value ?? null : null,
+      scale: acc.scale, range: acc,
+    });
+    await supabaseAdmin.from('workout_exercises').update({ status: 'swapped', swap_reason: reason }).eq('id', weId);
+    await insertExercise(we.workout_id, we.position + 1, newExerciseId, we.goal_id, acc, planned, weId, 'accessory');
+    revalidatePath('/workout');
+    return;
+  }
+
   const target = stages.find((s) => s.goal_id === we.goal_id && s.exercise_id === newExerciseId);
-  const ex     = exById.get(newExerciseId);
   if (!target || !ex || !fits(ex, fit.ctx) || target.stage > (goal?.current_stage ?? 1)) throw new Error('Not an allowed alternative');
 
   await supabaseAdmin.from('workout_exercises').update({ status: 'swapped', swap_reason: reason }).eq('id', weId);
@@ -158,4 +191,17 @@ export async function saveFeedback(workoutId: string, feedback: Feedback, note: 
   }
   await applyProgression(user.id, workoutId);
   redirect('/today');
+}
+
+/** Answer to the "help improve" ask on the Done screen. Either answer counts as one ask. */
+export async function answerImprovementAsk(workoutId: string, yes: boolean) {
+  const user = await requireUser();
+  const { data: c } = await supabaseAdmin.from('consents').select('improvement_asks').eq('user_id', user.id).maybeSingle();
+  const asks = Math.min(3, (c?.improvement_asks ?? 0) + 1);
+  const now = new Date().toISOString();
+  await supabaseAdmin.from('consents').upsert({
+    user_id: user.id, improvement_asks: asks,
+    ...(yes ? { improvement_consent_at: now, improvement_consent_revoked_at: null } : {}),
+  });
+  revalidatePath(`/workout/${workoutId}/done`);
 }

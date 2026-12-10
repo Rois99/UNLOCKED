@@ -30,15 +30,17 @@ export async function completeOnboarding(p: OnboardingPayload): Promise<{ error:
     const track = (stages ?? []).filter((s) => s.goal_id === g.goalId).sort((a, b) => a.stage - b.stage);
     if (track.length === 0) return { error: 'goals' };
     if (!Number.isInteger(g.stage) || g.stage < 1 || g.stage > track.length) return { error: 'stage' };
+    // The opening-check number: the first workout builds on it (see rules.plannedValue).
+    const baseline = Number.isInteger(g.baseline) && g.baseline! > 0 && g.baseline! <= 999 ? g.baseline! : null;
 
     if (g.kind === 'trophy') {
       const ok = (trophies ?? []).some((t) => t.id === g.skillId && (t.exercises as unknown as { goal_id: string }).goal_id === g.goalId);
       if (!ok) return { error: 'trophy' };
-      goalRows.push({ user_id: user.id, goal_id: g.goalId, priority: i + 1, kind: 'trophy', skill_id: g.skillId, current_stage: g.stage });
+      goalRows.push({ user_id: user.id, goal_id: g.goalId, priority: i + 1, kind: 'trophy', skill_id: g.skillId, current_stage: g.stage, baseline_value: baseline });
     } else if (g.kind === 'personal') {
       if (!Number.isInteger(g.target) || g.target! < 1 || g.target! > 999) return { error: 'target' };
       const topExercise = track[track.length - 1].exercise_id;
-      goalRows.push({ user_id: user.id, goal_id: g.goalId, priority: i + 1, kind: 'personal', exercise_id: topExercise, target_value: g.target, current_stage: g.stage });
+      goalRows.push({ user_id: user.id, goal_id: g.goalId, priority: i + 1, kind: 'personal', exercise_id: topExercise, target_value: g.target, current_stage: g.stage, baseline_value: baseline });
     } else {
       return { error: 'goals' };
     }
@@ -69,7 +71,11 @@ export async function completeOnboarding(p: OnboardingPayload): Promise<{ error:
   }
 
   await supabaseAdmin.from('user_goals').update({ archived_at: now }).eq('user_id', user.id).is('archived_at', null);
-  const { error: goalErr } = await supabaseAdmin.from('user_goals').insert(goalRows);
+  let { error: goalErr } = await supabaseAdmin.from('user_goals').insert(goalRows);
+  // Before the baseline_value migration has run: save the goals without it.
+  if (goalErr && /baseline_value/.test(goalErr.message)) {
+    ({ error: goalErr } = await supabaseAdmin.from('user_goals').insert(goalRows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'baseline_value')))));
+  }
   if (goalErr) return { error: 'save' };
 
   await supabaseAdmin.from('user_schedules').upsert(

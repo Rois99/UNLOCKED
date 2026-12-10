@@ -4,7 +4,7 @@ import FeaturesSection from '@/components/landing/FeaturesSection';
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-black">
+    <main dir="ltr" className="min-h-screen bg-ink">
       <Navbar />
       <HeroSection />
       <FeaturesSection />

@@ -3,11 +3,14 @@
  * then requires the same key in `he`.
  */
 
+import { screensEn, screensHe } from './screens';
+import { featuresEn, featuresHe } from './features';
+
 export const LOCALES = ['he', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 const en = {
-  nav: { today: 'Today', path: 'My Path', progress: 'Progress', profile: 'Profile' },
+  nav: { label: 'Main', today: 'Today', path: 'Skill tree', progress: 'Progress', profile: 'Profile' },
 
   weekdays:      ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   weekdaysShort: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
@@ -136,6 +139,7 @@ const en = {
     swapWhy:      'Why?',
     swapReasons:  { no_equipment: 'No equipment', too_hard: 'Too hard', uncomfortable: 'Not comfortable' } as Record<string, string>,
     alternatives: 'Alternatives from this stage or an earlier one',
+    accessoryAlternatives: 'Other accessories for this goal',
     noAlternatives: 'No alternative fits your equipment and frozen areas',
     doSwap:       'Swap',
     cancel:       'Cancel',
@@ -170,6 +174,11 @@ const en = {
     keep:       'Same plan as last time, building on it.',
     easier:     (ex: string) => `Added a rep in ${ex} because last time felt easy.`,
     lowerStage: (ex: string) => `${ex} uses an easier stage that fits your equipment or frozen areas.`,
+    rested:     (ex: string) => `${ex} rests today so you come fresh to your attempt day.`,
+    fewerSets:  (ex: string) => `One set less in ${ex}, because the last two sessions felt hard.`,
+    welcomeBack: 'Welcome back. After a long break we start a bit lighter and build up again.',
+    short:      'Short version: fewer exercises and one set less each.',
+    rotation:   (goals: string) => `Today focuses on ${goals}; your other goals get their turn later this week.`,
   },
 
   progressPage: {
@@ -271,12 +280,15 @@ const en = {
     saved:      'Saved',
     error:      'Couldn’t save. Try again.',
   },
+
+  ...screensEn,
+  ...featuresEn,
 };
 
 export type Dictionary = typeof en;
 
 const he: Dictionary = {
-  nav: { today: 'היום', path: 'המסלול שלי', progress: 'התקדמות', profile: 'פרופיל' },
+  nav: { label: 'ניווט ראשי', today: 'היום', path: 'עץ סקילים', progress: 'התקדמות', profile: 'פרופיל' },
 
   weekdays:      ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'],
   weekdaysShort: ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'],
@@ -405,6 +417,7 @@ const he: Dictionary = {
     swapWhy:      'למה?',
     swapReasons:  { no_equipment: 'אין ציוד', too_hard: 'קשה מדי', uncomfortable: 'לא נוח' },
     alternatives: 'חלופות מאותו שלב או משלב קודם',
+    accessoryAlternatives: 'תרגילי עזר אחרים לאותו יעד',
     noAlternatives: 'אין חלופה שמתאימה לציוד ולאזורים המוקפאים',
     doSwap:       'החלפה',
     cancel:       'ביטול',
@@ -425,7 +438,7 @@ const he: Dictionary = {
     newBest:    (ex: string, now: number, before: number) => `שיא חדש ב${ex}: ${now} (היה ${before})`,
     howWasIt:   'איך היה האימון?',
     easy:       'קל',
-    ok:         'מתאים',
+    ok:         'בדיוק',
     hard:       'קשה',
     hardOnes:   'תרגיל מסוים היה קשה? (לא חובה)',
     note:       'הערה (לא חובה)',
@@ -439,6 +452,11 @@ const he: Dictionary = {
     keep:       'אותה תוכנית כמו בפעם הקודמת, ממשיכים לבנות.',
     easier:     (ex: string) => `הוספנו חזרה ב${ex}, כי בפעם הקודמת היה קל.`,
     lowerStage: (ex: string) => `${ex} בשלב קל יותר שמתאים לציוד או לאזורים המוקפאים.`,
+    rested:     (ex: string) => `${ex} נח היום, כדי שתגיע רענן ליום הניסיון.`,
+    fewerSets:  (ex: string) => `סט אחד פחות ב${ex}, כי שני האימונים האחרונים היו קשים.`,
+    welcomeBack: 'כיף שחזרת. אחרי הפסקה ארוכה מתחילים קצת יותר קל ובונים מחדש.',
+    short:      'גרסה קצרה: פחות תרגילים וסט אחד פחות בכל תרגיל.',
+    rotation:   (goals: string) => `היום מתמקדים ב${goals}. שאר היעדים יקבלו את התור שלהם בהמשך השבוע.`,
   },
 
   progressPage: {
@@ -540,6 +558,9 @@ const he: Dictionary = {
     saved:      'נשמר',
     error:      'השמירה נכשלה. נסה שוב.',
   },
+
+  ...screensHe,
+  ...featuresHe,
 };
 
 export const dictionaries: Record<Locale, Dictionary> = { en, he };

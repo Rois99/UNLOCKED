@@ -8,21 +8,21 @@ export default function HeroSection() {
       <GlowBlobs />
 
       <div className="relative z-10 flex flex-col items-center gap-6 max-w-4xl">
-        <span className="inline-flex items-center gap-2 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-cyan-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 animate-pulse" />
+        <span className="inline-flex items-center gap-2 rounded-full border border-ember/30 bg-ember/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-ember-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-ember animate-pulse" />
           The Arena is Open
         </span>
 
-        <h1 className="text-5xl font-black uppercase leading-tight tracking-tight text-white sm:text-6xl lg:text-7xl">
+        <h1 className="text-5xl font-black uppercase leading-tight tracking-tight text-paper sm:text-6xl lg:text-7xl">
           Prove Your Skills.
           <br />
-          <span className="gradient-text">Level Up.</span>
+          <span className="text-ember-2">Level Up.</span>
         </h1>
 
-        <p className="max-w-2xl text-lg leading-relaxed text-slate-400 sm:text-xl">
+        <p className="max-w-2xl text-lg leading-relaxed text-muted sm:text-xl">
           Film your physical feats. Submit them to the community. Get
           peer-verified and climb the{' '}
-          <span className="text-slate-200 font-medium">Skill Tree</span> — from
+          <span className="text-paper font-medium">Skill Tree</span> — from
           beginner to legend. No shortcuts. No exceptions.
         </p>
 
@@ -58,8 +58,8 @@ function StatsBanner() {
     <div className="mt-12 flex items-center gap-0 divide-x divide-slate-800">
       {stats.map(({ value, label }) => (
         <div key={label} className="flex flex-col items-center px-8 first:pl-0 last:pr-0">
-          <span className="text-3xl font-black text-cyan-400">{value}</span>
-          <span className="text-xs font-medium uppercase tracking-widest text-slate-500">
+          <span className="text-3xl font-black text-ember-2">{value}</span>
+          <span className="text-xs font-medium uppercase tracking-widest text-muted">
             {label}
           </span>
         </div>
@@ -84,15 +84,15 @@ function GridBackground() {
 function GlowBlobs() {
   return (
     <>
-      <div className="pointer-events-none absolute -top-40 left-1/3 h-96 w-96 rounded-full bg-cyan-500/10 blur-3xl" />
-      <div className="pointer-events-none absolute top-1/2 -right-40 h-80 w-80 rounded-full bg-violet-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -top-40 left-1/3 h-96 w-96 rounded-full bg-ember/10 blur-3xl" />
+      <div className="pointer-events-none absolute top-1/2 -right-40 h-80 w-80 rounded-full bg-duo/10 blur-3xl" />
     </>
   );
 }
 
 function BottomGradient() {
   return (
-    <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-slate-950 to-transparent" />
+    <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-48 bg-gradient-to-t from-ink to-transparent" />
   );
 }
 
