@@ -50,6 +50,9 @@ export async function startWorkout() {
     .order('started_at', { ascending: false }).limit(1).maybeSingle();
   if (open) redirect(`/workout/${open.id}`);
 
+  // Starting a workout answers the partner's push.
+  await supabaseAdmin.from('partner_nudges').update({ seen_at: new Date().toISOString() }).eq('to_id', user.id).is('seen_at', null);
+
   const { locale, t } = await getI18n();
   const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale));
   redirect(`/workout/${id}`);
