@@ -1,0 +1,89 @@
+/**
+ * The user's finished workouts with every logged set, read once per request
+ * and shared by Today, Progress, the Done screen and the partner screen.
+ * Server-only (service role); callers verify the user first.
+ */
+import { cache } from 'react';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { weekStart, type FinishedWorkout } from '@/lib/progress';
+import type { Weekday } from '@/types';
+
+export type HistorySet      = { value: number; loggedAt: string };
+export type HistoryExercise = { exerciseId: string; sets: HistorySet[] };
+export type HistoryWorkout  = {
+  id:            string;
+  scheduledDate: string;          // YYYY-MM-DD
+  startedAt:     string | null;
+  finishedAt:    string;
+  exercises:     HistoryExercise[];   // done exercises only
+};
+
+type Row = {
+  id: string; scheduled_date: string; started_at: string | null; finished_at: string | null;
+  workout_exercises: { exercise_id: string; status: string; workout_sets: { actual_value: number | null; logged_at: string }[] }[];
+};
+
+/** Finished (completed or partial) workouts of the last ~13 months, oldest first. */
+export const loadHistory = cache(async (userId: string): Promise<HistoryWorkout[]> => {
+  const since = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000).toISOString();
+  const { data } = await supabaseAdmin
+    .from('workouts')
+    .select('id, scheduled_date, started_at, finished_at, workout_exercises(exercise_id, status, workout_sets(actual_value, logged_at))')
+    .eq('user_id', userId)
+    .in('status', ['completed', 'partial'])
+    .not('finished_at', 'is', null)
+    .gte('finished_at', since)
+    .order('finished_at', { ascending: true });
+
+  return ((data ?? []) as Row[]).map((w) => ({
+    id:            w.id,
+    scheduledDate: w.scheduled_date,
+    startedAt:     w.started_at,
+    finishedAt:    w.finished_at!,
+    exercises: w.workout_exercises
+      .filter((e) => e.status === 'done')
+      .map((e) => ({
+        exerciseId: e.exercise_id,
+        sets: e.workout_sets
+          .filter((s): s is { actual_value: number; logged_at: string } => s.actual_value !== null)
+          .map((s) => ({ value: s.actual_value, loggedAt: s.logged_at })),
+      })),
+  }));
+});
+
+/** The shape lib/progress works with. */
+export function toFinished(history: HistoryWorkout[]): FinishedWorkout[] {
+  return history.map((w) => ({
+    id: w.id, started_at: w.startedAt, finished_at: w.finishedAt,
+    exercises: w.exercises.map((e) => ({ exercise_id: e.exerciseId, values: e.sets.map((s) => s.value) })),
+  }));
+}
+
+/** Best single set per exercise, excluding one workout (e.g. the one just finished). */
+export function bestSets(history: HistoryWorkout[], excludeWorkoutId?: string): Map<string, number> {
+  const best = new Map<string, number>();
+  for (const w of history) {
+    if (w.id === excludeWorkoutId) continue;
+    for (const e of w.exercises) {
+      for (const s of e.sets) if (s.value > (best.get(e.exerciseId) ?? -1)) best.set(e.exerciseId, s.value);
+    }
+  }
+  return best;
+}
+
+/** This week's training days: the week's override if there is one, else the schedule. */
+export const loadWeekPlan = cache(async (userId: string): Promise<{ days: Weekday[]; minutes: number }> => {
+  const sunday = isoDate(weekStart(new Date()));
+  const [{ data: schedule }, { data: override }] = await Promise.all([
+    supabaseAdmin.from('user_schedules').select('training_days, session_minutes').eq('user_id', userId).maybeSingle(),
+    supabaseAdmin.from('schedule_overrides').select('training_days').eq('user_id', userId).eq('week_start', sunday).maybeSingle(),
+  ]);
+  const days = ((override?.training_days ?? schedule?.training_days ?? []) as Weekday[]).slice().sort((a, b) => a - b);
+  return { days, minutes: (schedule?.session_minutes as number | undefined) ?? 45 };
+});
+
+/** YYYY-MM-DD of a date in server-local time. */
+export function isoDate(d: Date): string {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}

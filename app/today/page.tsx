@@ -1,132 +1,225 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { CalendarCheck, MapPin, Target, Trophy } from 'lucide-react';
-import AppNavbar from '@/components/app/AppNavbar';
+import AppShell from '@/components/app/AppShell';
+import { ArrowUpIcon, CheckIcon, CupIcon, FlameIcon, ForwardIcon } from '@/components/ui/icons';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
-import { dayLabel, nextTrainingDay } from '@/lib/schedule';
-import type { TrainingLocation, UserGoal, UserSchedule } from '@/types';
-import { closeStaleWorkouts } from '@/lib/training/plan';
+import { closeStaleWorkouts, planWorkout } from '@/lib/training/plan';
+import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { buildSeries, weeklySummary, weekStart } from '@/lib/progress';
+import { weekTiles } from '@/lib/training/week';
+import { isReady, loadGoals } from '@/lib/training/goals';
+import { daysUntil, loadAttempts } from '@/lib/training/attempts';
+import { duoWeek, loadPartnership, unseenNudge } from '@/lib/social/partner';
+import { dayPart } from '@/lib/time';
+import type { Weekday } from '@/types';
 import { startWorkout } from '@/app/workout/actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
 
-type Named = { name: string; name_he: string | null } | null;
-type GoalRow = UserGoal & { goals: Named; skills: Named; exercises: Named };
-
 export default async function TodayPage() {
-  const user = { id: await requireUserId() };
-
+  const userId = await requireUserId();
   const { locale, t } = await getI18n();
-  const tp = t.todayPage;
+  const h = t.home;
 
-  await closeStaleWorkouts(user.id);
+  await closeStaleWorkouts(userId);
 
-  const [{ data: goals }, { data: schedule }, { data: location }, { data: consents }, { data: openWorkout }] = await Promise.all([
-    supabaseAdmin
-      .from('user_goals')
-      .select('*, goals(name, name_he), skills(name, name_he), exercises(name, name_he)')
-      .eq('user_id', user.id)
-      .is('archived_at', null)
-      .order('priority'),
-    supabaseAdmin.from('user_schedules').select('*').eq('user_id', user.id).maybeSingle(),
-    supabaseAdmin.from('training_locations').select('*').eq('user_id', user.id).eq('is_default', true).maybeSingle(),
-    supabaseAdmin.from('consents').select('health_screening_at').eq('user_id', user.id).maybeSingle(),
-    supabaseAdmin.from('workouts').select('id').eq('user_id', user.id).eq('status', 'in_progress').limit(1).maybeSingle(),
-  ]);
+  // Everything in one parallel wave; the loaders are cached per request.
+  const [{ data: profile }, { data: consents }, { data: openWorkout }, { data: location }, goals, history, plan, attempts, partner, nudge, preview] =
+    await Promise.all([
+      supabaseAdmin.from('profiles').select('username').eq('id', userId).maybeSingle(),
+      supabaseAdmin.from('consents').select('health_screening_at').eq('user_id', userId).maybeSingle(),
+      supabaseAdmin.from('workouts').select('id').eq('user_id', userId).eq('status', 'in_progress').limit(1).maybeSingle(),
+      supabaseAdmin.from('training_locations').select('name, equipment').eq('user_id', userId).eq('is_default', true).maybeSingle(),
+      loadGoals(userId, locale),
+      loadHistory(userId),
+      loadWeekPlan(userId),
+      loadAttempts(userId),
+      loadPartnership(userId),
+      unseenNudge(userId),
+      planWorkout(userId, t.planTexts, (ex) => localName(ex, locale)),
+    ]);
 
   // New users go through onboarding first: questionnaire, goals, routine, opening check.
-  if (!consents?.health_screening_at || (goals ?? []).length === 0) redirect('/onboarding');
+  if (!consents?.health_screening_at || goals.length === 0) redirect('/onboarding');
 
-  const activeGoals = (goals ?? []) as GoalRow[];
-  const sched       = schedule as UserSchedule | null;
-  const loc         = location as TrainingLocation | null;
-  const next        = sched ? nextTrainingDay(sched.training_days) : null;
+  const username = profile?.username ?? '';
+  const now      = new Date();
+  const today    = now.getDay() as Weekday;
+  const isTrainingDay = plan.days.includes(today);
+
+  // ── Week strip and streak ───────────────────────────────────────────────
+  const finished  = toFinished(history);
+  const summary   = weeklySummary(finished, buildSeries(finished), plan.days.length, now);
+  const sunday    = weekStart(now).getTime();
+  const doneDays  = history.filter((w) => Date.parse(w.finishedAt) >= sunday).map((w) => new Date(w.finishedAt).getDay() as Weekday);
+  const tiles     = weekTiles(plan.days, doneDays, today);
+  const doneCount = summary.thisWeek.workouts;
+  const planned   = plan.days.length;
+  const weekMet   = planned > 0 && doneCount >= planned;
+  // The week that would be saved next: the streak so far plus this one.
+  const nextWeekN = weekMet ? summary.streak : summary.streak + 1;
+
+  // ── Today's workout preview ─────────────────────────────────────────────
+  const nextDay = plan.days.find((d) => d > today) ?? plan.days[0];
+  const label = openWorkout || isTrainingDay
+    ? h.todaysWorkout(plan.minutes)
+    : nextDay !== undefined ? h.nextWorkout(t.weekdays[nextDay], plan.minutes) : h.extraWorkout(plan.minutes);
+  const title = preview.rows.map((r) => localName(r.exercise, locale)).join(', ');
+  const equipment = (location?.equipment as string[] | undefined)?.[0];
+  const place = [location?.name, equipment ? t.equipment[equipment] ?? equipment : null].filter(Boolean).join(' · ');
+
+  // ── Attempt day ─────────────────────────────────────────────────────────
+  const open = attempts.find((a) => a.status === 'scheduled');
+  const openGoal = open ? goals.find((g) => g.id === open.userGoalId) : undefined;
+  const readyGoal = !open ? goals.find((g) => g.kind === 'trophy' && isReady(g)) : undefined;
+
+  // ── Partner ─────────────────────────────────────────────────────────────
+  const duo = partner?.status === 'active' ? await duoWeek(userId, partner.other.id) : null;
 
   return (
-    <div className="min-h-screen bg-slate-950">
-      <AppNavbar labels={t.nav} />
-
-      <main className="mx-auto max-w-xl px-5 pt-24 pb-28 space-y-5">
-        <h1
-          className="text-4xl font-black uppercase tracking-tight text-white"
-          style={{ fontFamily: 'var(--font-condensed)' }}
-        >
-          {tp.title}
-        </h1>
-
-        {/* ── Goals ─────────────────────────────────────────────────── */}
-        <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-500">{tp.yourGoals}</h2>
-          {activeGoals.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-700 p-4">
-              <p className="text-sm font-semibold text-white">{tp.pickGoal}</p>
-              <p className="mt-1 text-sm text-slate-400">{tp.pickGoalBody}</p>
-            </div>
-          ) : (
-            activeGoals.map((g) => (
-              <div key={g.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                    {g.kind === 'trophy'
-                      ? <Trophy size={15} className="text-amber-400" />
-                      : <Target size={15} className="text-cyan-400" />}
-                    {g.kind === 'trophy'
-                      ? localName(g.skills, locale)
-                      : `${localName(g.exercises, locale)} · ${g.target_value} ${tp.reps}`}
-                  </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                    g.priority === 1 ? 'bg-cyan-500/15 text-cyan-300' : 'bg-slate-800 text-slate-400'
-                  }`}>
-                    {g.priority === 1 ? tp.primary : `#${g.priority}`}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-slate-500">
-                  {tp.track(localName(g.goals, locale), g.current_stage)}
-                </p>
-              </div>
-            ))
-          )}
-        </section>
-
-        {/* ── Next workout ──────────────────────────────────────────── */}
-        <section className="rounded-xl border border-cyan-500/30 bg-slate-900/70 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-slate-500">
-            <CalendarCheck size={14} /> {tp.nextWorkout}
+    <AppShell active="today" nav={t.nav}>
+      <header className="flex items-center justify-between px-[18px] pt-[18px]">
+        <div className="flex items-center gap-2.5">
+          <Link href="/profile" aria-label={t.nav.profile}
+            className="flex size-[38px] items-center justify-center rounded-xl border border-line-2 bg-raised text-[15px] font-extrabold">
+            {username.charAt(0).toUpperCase()}
+          </Link>
+          <div>
+            <div className="text-xs text-muted">{isTrainingDay ? h.trainingDay : h.restDay}</div>
+            <h1 className="text-[17px] font-extrabold">{h.greeting(dayPart(now), username)}</h1>
           </div>
-          {next && sched ? (
-            <>
-              <p className="text-lg font-bold text-white">{dayLabel(next.daysAway, next.date, t)}</p>
-              <p className="text-sm text-slate-400">
-                {tp.trainingDays(sched.training_days.map((d) => t.weekdaysShort[d]).join(', '), sched.session_minutes)}
-              </p>
-            </>
-          ) : (
-            <p className="text-sm text-slate-400">{tp.setDays}</p>
-          )}
-          {openWorkout && <p className="text-xs text-amber-300">{tp.openWorkout}</p>}
-          <form action={startWorkout} className="pt-1">
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-cyan-500 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-cyan-400"
-            >
-              {openWorkout ? tp.resume : tp.start}
-            </button>
-          </form>
-          {loc && (
-            <p className="flex items-center gap-1.5 pt-1 text-xs text-slate-500">
-              <MapPin size={13} /> {loc.name}
-            </p>
-          )}
-        </section>
+        </div>
+        {summary.streak > 0 && (
+          <Link href="/progress" className="flex h-[34px] items-center gap-[5px] rounded-[10px] border border-ember-line bg-ember-bg px-[11px] text-sm font-extrabold text-ember-2">
+            <FlameIcon className="text-ember" />{h.streakChip(summary.streak)}
+          </Link>
+        )}
+      </header>
 
-        <Link href="/skills" className="block text-center text-sm font-semibold text-cyan-400 hover:text-cyan-300">
-          {tp.seePath}
+      {nudge && partner && (
+        <p className="mx-[18px] mt-3 rounded-xl border border-ember-line bg-ember-bg px-3.5 py-2.5 text-[13px] font-bold text-ember-soft">
+          {h.nudge(partner.other.username)}
+        </p>
+      )}
+
+      {/* ── This week ─────────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-4 rounded-2xl border border-line bg-surface p-3.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-sm font-extrabold">{planned > 0 ? h.weekTitle(doneCount, planned) : t.progressScreen.weekTitle}</h2>
+          <span className="text-xs text-muted">
+            {planned === 0 ? h.noPlan : weekMet ? h.weekSaved : h.weekLeft(planned - doneCount, nextWeekN)}
+          </span>
+        </div>
+        {planned > 0 && (
+          <div className="mt-2.5 grid gap-2" style={{ gridTemplateColumns: `repeat(${planned}, minmax(0, 1fr))` }}>
+            {tiles.map((tile) => (
+              <div key={tile.weekday}
+                className={`flex h-[46px] items-center justify-center gap-1.5 rounded-xl text-[13px] ${
+                  tile.state === 'done' ? 'bg-ember font-extrabold text-ink'
+                  : tile.state === 'today' ? 'border-2 border-ember font-extrabold text-ember-2'
+                  : tile.state === 'missed' ? 'border-[1.5px] border-line-2 text-muted line-through decoration-muted/60'
+                  : 'border-[1.5px] border-dashed border-line-3 text-muted'}`}>
+                {tile.state === 'done' && <CheckIcon />}
+                {t.weekdaysShort[tile.weekday]}{tile.state === 'today' && ` · ${h.todayTag}`}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* ── Today's workout ───────────────────────────────────────── */}
+      <section className="mx-[18px] mt-3 rounded-[20px] bg-paper p-[18px] text-ink">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-xs font-bold text-ember-ink">{label}</span>
+          {place && <span className="truncate text-xs text-dim">{place}</span>}
+        </div>
+        {preview.rows.length > 0 ? (
+          <h2 className="mt-1.5 text-2xl font-black leading-[1.15]">{title}</h2>
+        ) : (
+          <p className="mt-1.5 text-sm text-dim">{h.nothingFits}</p>
+        )}
+        {openWorkout ? (
+          <p className="mt-2.5 rounded-xl bg-paper-2 px-3 py-2.5 text-[13px] leading-[1.45]">{h.openNote}</p>
+        ) : preview.rows.length > 0 && (
+          <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-paper-2 px-3 py-2.5 text-[13px] leading-[1.45]">
+            <ArrowUpIcon className="mt-0.5 flex-none text-ember-ink" />
+            <span><b>{h.whatChanged}</b> {preview.explanation}</span>
+          </div>
+        )}
+        <form action={startWorkout}>
+          <button type="submit" disabled={!openWorkout && preview.rows.length === 0}
+            className="mt-3.5 flex h-[54px] w-full items-center justify-center rounded-[14px] bg-ink text-[17px] font-black text-paper transition-opacity hover:opacity-90 disabled:opacity-40">
+            {openWorkout ? h.resume : h.start}
+          </button>
+        </form>
+      </section>
+
+      {/* ── Goals ─────────────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-3 grid grid-cols-2 gap-2">
+        {goals.map((g) => {
+          const pct = g.target && g.best ? Math.min(100, Math.round((g.best / g.target) * 100)) : 0;
+          return (
+            <Link key={g.id} href="/progress" className="rounded-[14px] border border-line bg-surface p-3 hover:border-line-2">
+              <div className="flex justify-between gap-1 text-xs text-muted">
+                <span className="truncate">{g.exerciseName}{g.priority === 1 && ` · ${h.primary}`}</span>
+                <span className="flex-none">{h.stage(g.stage)}</span>
+              </div>
+              <div className="num mt-1 text-[22px]">
+                {g.best ?? '–'}{g.target && <span className="text-[13px] text-muted"> / {g.target}</span>}
+              </div>
+              <div className="mt-1.5 h-[5px] rounded-[5px] bg-line-2">
+                <div className="h-full rounded-[5px] bg-paper" style={{ width: `${pct}%` }} />
+              </div>
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* ── Attempt day ───────────────────────────────────────────── */}
+      {open && openGoal && (
+        <Link href={`/attempt/${openGoal.id}`}
+          className="mx-[18px] mt-3 flex items-center gap-3 rounded-[14px] border border-gold-line bg-gold-bg px-3.5 py-3 hover:border-gold">
+          <CupIcon className="flex-none text-gold" />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-extrabold">{h.attemptTitle(open.target, openGoal.exerciseName)}</div>
+            <div className="text-xs text-gold-soft">{h.attemptIn(Math.max(0, daysUntil(open.scheduledDate, now)))}</div>
+          </div>
+          <span className="num text-xl text-gold">{Math.max(0, daysUntil(open.scheduledDate, now))}</span>
         </Link>
-      </main>
-    </div>
+      )}
+      {readyGoal && (
+        <Link href={`/attempt/${readyGoal.id}`}
+          className="mx-[18px] mt-3 flex items-center gap-3 rounded-[14px] border border-gold-line bg-gold-bg px-3.5 py-3 hover:border-gold">
+          <CupIcon className="flex-none text-gold" />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-extrabold">{h.readyTitle(readyGoal.skillName ?? readyGoal.exerciseName)}</div>
+            <div className="text-xs text-gold-soft">{h.readyBody(readyGoal.best ?? 0, readyGoal.target ?? 0)}</div>
+          </div>
+          <ForwardIcon className="text-gold" />
+        </Link>
+      )}
+
+      {/* ── Training partner ──────────────────────────────────────── */}
+      <Link href="/partner" className="mx-[18px] mt-2.5 flex min-h-11 items-center gap-2.5 px-0.5 py-1.5 text-[13px] text-muted hover:text-soft">
+        {partner ? (
+          <span className="flex size-7 flex-none items-center justify-center rounded-full bg-duo text-xs font-extrabold text-paper">
+            {partner.other.username.charAt(0).toUpperCase()}
+          </span>
+        ) : (
+          <span className="flex size-7 flex-none items-center justify-center rounded-full border border-dashed border-line-3 text-base">+</span>
+        )}
+        <span className="flex-1">
+          {duo && partner ? h.partnerRow(partner.other.username, duo.them.done, duo.them.planned, duo.streak)
+            : partner && !partner.iInvited ? h.partnerPending(partner.other.username)
+            : partner ? t.partner.pendingOut(partner.other.username)
+            : h.partnerInvite}
+        </span>
+        <ForwardIcon className="text-muted" />
+      </Link>
+    </AppShell>
   );
 }

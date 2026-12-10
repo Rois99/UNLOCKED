@@ -3,11 +3,13 @@
  * then requires the same key in `he`.
  */
 
+import { screensEn, screensHe } from './screens';
+
 export const LOCALES = ['he', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 const en = {
-  nav: { today: 'Today', path: 'My Path', progress: 'Progress', profile: 'Profile' },
+  nav: { label: 'Main', today: 'Today', path: 'Skill tree', progress: 'Progress', profile: 'Profile' },
 
   weekdays:      ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
   weekdaysShort: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
@@ -271,12 +273,14 @@ const en = {
     saved:      'Saved',
     error:      'Couldn’t save. Try again.',
   },
+
+  ...screensEn,
 };
 
 export type Dictionary = typeof en;
 
 const he: Dictionary = {
-  nav: { today: 'היום', path: 'המסלול שלי', progress: 'התקדמות', profile: 'פרופיל' },
+  nav: { label: 'ניווט ראשי', today: 'היום', path: 'עץ סקילים', progress: 'התקדמות', profile: 'פרופיל' },
 
   weekdays:      ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'],
   weekdaysShort: ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'],
@@ -425,7 +429,7 @@ const he: Dictionary = {
     newBest:    (ex: string, now: number, before: number) => `שיא חדש ב${ex}: ${now} (היה ${before})`,
     howWasIt:   'איך היה האימון?',
     easy:       'קל',
-    ok:         'מתאים',
+    ok:         'בדיוק',
     hard:       'קשה',
     hardOnes:   'תרגיל מסוים היה קשה? (לא חובה)',
     note:       'הערה (לא חובה)',
@@ -540,6 +544,8 @@ const he: Dictionary = {
     saved:      'נשמר',
     error:      'השמירה נכשלה. נסה שוב.',
   },
+
+  ...screensHe,
 };
 
 export const dictionaries: Record<Locale, Dictionary> = { en, he };

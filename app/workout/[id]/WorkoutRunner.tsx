@@ -1,48 +1,52 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { memo, useEffect, useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, Hourglass, Minus, Plus, Repeat, SkipForward, TriangleAlert } from 'lucide-react';
 import type { BodyArea, EndReason, ExerciseStatus, MeasureType, SwapReason } from '@/types';
 import { dictionaries, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
+import { clock } from '@/lib/time';
 import { finishWorkout, logSet, reportPain, skipExercise, swapExercise } from '../actions';
 
 export type RunnerExercise = {
   id:           string;
   name:         string;
+  track:        string;
   standard:     string;
+  tips:         string;
   bodyAreas:    BodyArea[];
   measure:      MeasureType;
   stage:        number | null;
   status:       ExerciseStatus;
   restSeconds:  number;
   sets:         { id: string; number: number; planned: number; actual: number | null }[];
-  lastValues:   number[] | null;
+  lastBest:     number | null;   // best set last time
+  bestEver:     number | null;   // best set in any earlier workout
   alternatives: { exerciseId: string; name: string; stage: number }[];
 };
 
 interface Props {
-  workoutId:   string;
-  explanation: string | null;
-  exercises:   RunnerExercise[];
-  locale:      Locale;
-  areas:       Record<string, string>;
+  workoutId: string;
+  startedAt: string | null;
+  exercises: RunnerExercise[];
+  locale:    Locale;
+  areas:     Record<string, string>;
 }
 
-type Sheet = null | 'swap' | 'pain' | 'finish';
+type Sheet = null | 'swap' | 'pain' | 'leave';
 
-/** Current time; only called from event handlers and effects, never during render. */
-const clock = () => Date.now();
-
-export default function WorkoutRunner({ workoutId, explanation, exercises, locale, areas }: Props) {
-  const t = dictionaries[locale].workout;
+/**
+ * The active-workout screen from the design: one exercise at a time, a big
+ * stepper pre-filled with the plan, one tap to save. Saves are optimistic:
+ * the screen moves on at once and the server confirms in the background.
+ */
+export default function WorkoutRunner({ workoutId, startedAt, exercises, locale, areas }: Props) {
+  const d = dictionaries[locale];
+  const t = d.workout, r = d.runner;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [sheet, setSheet] = useState<Sheet>(null);
 
-  // Optimistic state: a saved set or skipped exercise moves the screen forward
-  // at once, without waiting for the server round trip (a double tap can't
-  // save the same set twice). The next server render confirms it.
   const [localActual,  setLocalActual]  = useState<Record<string, number>>({});
   const [localSkipped, setLocalSkipped] = useState<string[]>([]);
   const merged = exercises.map((e) => {
@@ -53,42 +57,39 @@ export default function WorkoutRunner({ workoutId, explanation, exercises, local
     return { ...e, sets, status };
   });
 
-  // Swapped rows stay in the data (for history) but are hidden from the list.
-  const visible  = merged.filter((e) => e.status !== 'swapped');
-  const current  = visible.find((e) => e.status === 'pending') ?? null;
-  const index    = current ? visible.indexOf(current) : visible.length;
-  const nextSet  = current?.sets.find((s) => s.actual === null) ?? null;
-  const left     = visible.filter((e) => e.status === 'pending').length;
+  // Swapped rows stay in the data (for history) but are hidden.
+  const visible = merged.filter((e) => e.status !== 'swapped');
+  const current = visible.find((e) => e.status === 'pending') ?? null;
+  const index   = current ? visible.indexOf(current) : visible.length - 1;
+  const nextSet = current?.sets.find((s) => s.actual === null) ?? null;
+  const left    = visible.filter((e) => e.status === 'pending').length;
+  const after   = current ? visible.slice(index + 1).find((e) => e.status === 'pending') ?? null : null;
 
-  // Edited values per set; a set nobody touched shows its planned value.
   const [edits, setEdits] = useState<Record<string, number>>({});
   const value = nextSet ? (edits[nextSet.id] ?? nextSet.planned) : 0;
-  const setValue = (fn: (v: number) => number) => nextSet && setEdits({ ...edits, [nextSet.id]: fn(value) });
+  const bump = (delta: number) => nextSet && setEdits({ ...edits, [nextSet.id]: Math.max(0, Math.min(999, value + delta)) });
 
-  // Rest timer: starts after each saved set.
   const [restEnd, setRestEnd] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!restEnd) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [restEnd]);
-  const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
 
-  const run = (fn: () => Promise<unknown>, after?: () => void) =>
+  const run = (fn: () => Promise<unknown>, done?: () => void) =>
     startTransition(async () => {
       await fn();
-      after?.();
+      done?.();
       router.refresh();
     });
 
   const saveSet = () => {
     if (!current || !nextSet) return;
-    const isLastSet = current.sets.filter((s) => s.actual === null).length === 1;
-    const setId = nextSet.id;
-    setLocalActual((m) => ({ ...m, [setId]: value }));
-    if (!isLastSet || left > 1) { const t0 = clock(); setNow(t0); setRestEnd(t0 + current.restSeconds * 1000); }
-    run(() => logSet(setId, value));
+    const isLastSetOfExercise = current.sets.filter((s) => s.actual === null).length === 1;
+    const finishesWorkout = isLastSetOfExercise && left === 1;
+    const setId = nextSet.id, v = value;
+    setLocalActual((m) => ({ ...m, [setId]: v }));
+    if (finishesWorkout) {
+      run(async () => { await logSet(setId, v); await finishWorkout(workoutId); });
+      return;
+    }
+    setRestEnd(Date.now() + current.restSeconds * 1000);
+    run(() => logSet(setId, v));
   };
 
   const skip = (id: string) => {
@@ -96,134 +97,112 @@ export default function WorkoutRunner({ workoutId, explanation, exercises, local
     run(() => skipExercise(id));
   };
 
+  // One segment per set across the workout: done, current, still to come.
+  const segments = visible.flatMap((e) => e.sets.map((s) => ({
+    key: s.id,
+    state: s.actual !== null ? 'done' : e.status === 'skipped' ? 'skipped' : s === nextSet ? 'current' : 'todo',
+  })));
+
+  const isNewBest = current && current.bestEver !== null && value > current.bestEver;
   const unit = current ? t.unit[current.measure] : '';
 
   return (
-    <div className="space-y-4">
-      {explanation && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-400">
-          <span className="font-semibold text-slate-300">{t.whatChanged}: </span>{explanation}
-        </div>
-      )}
+    <div className="relative flex min-h-dvh flex-col pb-[calc(76px+env(safe-area-inset-bottom))]">
+      <header className="flex items-center justify-between px-[18px] pt-4">
+        <button type="button" aria-label={r.exit} onClick={() => setSheet('leave')}
+          className="flex size-11 items-center justify-center rounded-xl bg-surface hover:bg-raised">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+        <span className="text-[13px] text-muted">{visible.length > 0 && r.exerciseOf(index + 1, visible.length)}</span>
+        <Elapsed startedAt={startedAt} />
+      </header>
 
-      {/* Progress through the workout */}
-      <div className="flex gap-1.5">
-        {visible.map((e) => (
-          <div
-            key={e.id}
-            className={`h-1.5 flex-1 rounded-full ${
-              e.status === 'done' ? 'bg-emerald-500' : e.status === 'skipped' ? 'bg-slate-600' : e === current ? 'bg-cyan-400' : 'bg-slate-800'
-            }`}
-          />
+      <div className="mx-[18px] mt-3.5 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${Math.max(1, segments.length)}, minmax(0, 1fr))` }} aria-hidden>
+        {segments.map((s) => (
+          <i key={s.key} className={`h-[5px] rounded-[3px] ${
+            s.state === 'done' ? 'bg-ember' : s.state === 'current' ? 'bg-paper' : s.state === 'skipped' ? 'bg-line-3' : 'bg-line-2'}`} />
         ))}
       </div>
 
-      {visible.length === 0 && <p className="text-sm text-slate-400">{t.empty}</p>}
+      {visible.length === 0 && <p className="px-[18px] pt-6 text-sm text-muted">{t.empty}</p>}
 
-      {current && nextSet && (
-        <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>{t.exerciseOf(index + 1, visible.length)}</span>
-            {current.stage && <span>{t.stage(current.stage)}</span>}
-          </div>
-
-          <div>
-            <h1 className="text-2xl font-black text-white">{current.name}</h1>
-            {current.standard && (
-              <p className="mt-1 text-sm text-slate-400">
-                <span className="font-semibold text-slate-300">{t.standard}: </span>{current.standard}
+      {current && nextSet ? (
+        <>
+          <section className="px-[18px] pt-[22px]">
+            <div className="text-xs text-muted">{r.track(current.track, current.stage)}</div>
+            <h1 className="mt-0.5 text-[40px] font-black leading-none">{current.name}</h1>
+            {current.standard && <p className="mt-2 text-sm leading-normal text-soft">{current.standard}</p>}
+            <details className="group mt-1">
+              <summary className="inline-block cursor-pointer list-none text-xs font-bold text-ember-2 hover:text-ember-3">{r.why}</summary>
+              <p className="mt-1.5 rounded-xl bg-surface px-3 py-2.5 text-[13px] leading-normal text-soft">
+                {r.whyBody(current.stage)}{current.tips && <> {current.tips}</>}
               </p>
-            )}
-          </div>
+            </details>
+          </section>
 
-          <p className="text-sm font-semibold text-slate-300">{t.setOf(nextSet.number, current.sets.length)}</p>
+          <section className="mx-[18px] mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${current.sets.length}, minmax(0, 1fr))` }}>
+            {current.sets.map((s) => {
+              const isCurrent = s === nextSet;
+              const isLast = s.number === current.sets.length;
+              return (
+                <div key={s.id} className={`rounded-xl p-2.5 text-center ${isCurrent ? 'border-2 border-ember' : 'bg-surface'}`}>
+                  <div className={`text-[11px] ${isCurrent ? 'font-bold text-ember-2' : 'text-muted'}`}>
+                    {isCurrent && isLast && current.sets.length > 1 ? r.lastSet(s.number) : r.set(s.number)}
+                  </div>
+                  <div className={`num text-lg ${s.actual === null && !isCurrent ? 'text-muted' : ''}`}>
+                    {s.actual !== null ? `${s.actual} ✓` : isCurrent ? value : s.planned}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
 
-          {/* Value stepper — pre-filled with the plan, usually one tap to save */}
-          <div className="flex items-center justify-center gap-6">
-            <button
-              type="button"
-              aria-label="-1"
-              onClick={() => setValue((v) => Math.max(0, v - 1))}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 text-slate-200 hover:border-slate-500"
-            >
-              <Minus size={20} />
-            </button>
-            <div className="min-w-24 text-center">
-              <div className="text-5xl font-black text-white tabular-nums">{value}</div>
-              <div className="mt-1 text-xs text-slate-500">{unit} · {t.planned(nextSet.planned)}</div>
+          <section className="mx-[18px] mt-[22px] flex items-center justify-between">
+            <StepButton label={r.add} onClick={() => bump(1)}>+</StepButton>
+            <div className="text-center">
+              <div className="num text-[88px] leading-none" aria-live="polite">{value}</div>
+              <div className="mt-1 text-[13px] text-muted">
+                {unit} · {current.lastBest !== null ? r.previous(current.lastBest) : r.first}
+              </div>
             </div>
-            <button
-              type="button"
-              aria-label="+1"
-              onClick={() => setValue((v) => Math.min(999, v + 1))}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 text-slate-200 hover:border-slate-500"
-            >
-              <Plus size={20} />
-            </button>
+            <StepButton label={r.remove} onClick={() => bump(-1)}>−</StepButton>
+          </section>
+
+          <div className={`mx-[18px] mt-3.5 flex items-center justify-center gap-1.5 rounded-[10px] bg-gold-bg p-2 text-[13px] font-bold text-gold transition-opacity ${isNewBest ? 'opacity-100' : 'invisible opacity-0'}`}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" /></svg>
+            {r.newBest(value)}
           </div>
 
-          <button
-            type="button"
-            onClick={saveSet}
-            className="w-full rounded-xl bg-cyan-500 py-3 text-base font-bold text-slate-950 transition-colors hover:bg-cyan-400 disabled:opacity-60"
-          >
-            {t.saveSet}
+          <button type="button" onClick={saveSet}
+            className="mx-[18px] mt-3.5 flex h-[60px] items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink transition-transform active:scale-[.98]">
+            {r.save}
           </button>
 
-          {/* Sets so far and last time */}
-          <div className="rounded-xl bg-slate-950/60 p-3 text-sm">
-            {current.sets.filter((s) => s.actual !== null).map((s) => (
-              <div key={s.id} className="flex justify-between text-slate-300">
-                <span>{t.setOf(s.number, current.sets.length)}</span>
-                <span className="flex items-center gap-1.5 tabular-nums">
-                  {s.actual} / {s.planned}
-                  {s.actual! >= s.planned && <Check size={14} className="text-emerald-400" />}
-                </span>
-              </div>
-            ))}
-            <div className="mt-1 flex justify-between text-slate-500">
-              <span>{t.lastTime}</span>
-              <span className="tabular-nums">{current.lastValues ? current.lastValues.join(', ') : t.firstTime}</span>
-            </div>
-          </div>
-
-          {restLeft > 0 && (
-            <div className="flex items-center justify-between rounded-xl border border-cyan-500/30 bg-cyan-500/5 px-4 py-2.5 text-sm text-cyan-300">
-              <span className="flex items-center gap-2"><Hourglass size={15} /> {t.rest} {Math.floor(restLeft / 60)}:{String(restLeft % 60).padStart(2, '0')}</span>
-              <button type="button" onClick={() => setRestEnd(null)} className="text-xs font-semibold text-cyan-400 hover:text-cyan-300">
-                {t.skipRest}
-              </button>
-            </div>
-          )}
-
-          <div className="grid grid-cols-3 gap-2">
-            <SecondaryButton onClick={() => skip(current.id)} icon={<SkipForward size={14} />}>{t.skip}</SecondaryButton>
-            <SecondaryButton onClick={() => setSheet('swap')} disabled={pending} icon={<Repeat size={14} />}>{t.swap}</SecondaryButton>
-            <SecondaryButton onClick={() => setSheet('pain')} disabled={pending} icon={<TriangleAlert size={14} />} danger>{t.pain}</SecondaryButton>
-          </div>
+          <section className="mx-[18px] mt-3 grid grid-cols-3 gap-2">
+            <GhostButton onClick={() => skip(current.id)}>{t.skip}</GhostButton>
+            <GhostButton onClick={() => setSheet('swap')} disabled={pending}>{t.swap}</GhostButton>
+            <GhostButton onClick={() => setSheet('pain')} disabled={pending}>{r.pain}</GhostButton>
+          </section>
+        </>
+      ) : visible.length > 0 && (
+        <section className="px-[18px] pt-10 text-center">
+          <p className="text-sm text-soft">{t.remaining(0)}</p>
+          <button type="button" disabled={pending} onClick={() => run(() => finishWorkout(workoutId))}
+            className="mt-4 flex h-[60px] w-full items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink disabled:opacity-60">
+            {t.finish}
+          </button>
         </section>
       )}
 
-      {/* All exercises */}
-      <ul className="space-y-1.5">
-        {visible.map((e) => (
-          <li key={e.id} className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${e === current ? 'bg-slate-800/70 text-white' : 'text-slate-400'}`}>
-            <span>{e.name}</span>
-            <span className="text-xs">{t.status[e.status]}</span>
-          </li>
-        ))}
-      </ul>
-
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => (left === 0 ? run(() => finishWorkout(workoutId)) : setSheet('finish'))}
-        className={`w-full rounded-xl py-3 text-sm font-bold transition-colors disabled:opacity-60 ${
-          left === 0 ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400' : 'border border-slate-700 text-slate-300 hover:border-slate-500'
-        }`}
-      >
-        {t.finish}
-      </button>
+      {current && (
+        <RestFooter
+          restEnd={restEnd}
+          onSkip={() => setRestEnd(null)}
+          next={after ? `${after.name} · ${after.sets.length} × ${after.sets[0]?.planned ?? ''}` : r.lastOne}
+          restSeconds={current.restSeconds}
+          r={r}
+        />
+      )}
 
       {sheet === 'swap' && current && (
         <SwapSheet t={t} exercise={current} pending={pending} onClose={() => setSheet(null)}
@@ -236,61 +215,112 @@ export default function WorkoutRunner({ workoutId, explanation, exercises, local
             if (end) await finishWorkout(workoutId, 'pain');
           }, () => setSheet(null))} />
       )}
-      {sheet === 'finish' && (
-        <FinishSheet t={t} left={left} pending={pending} onClose={() => setSheet(null)}
+      {sheet === 'leave' && (
+        <LeaveSheet t={t} r={r} left={left} pending={pending} onClose={() => setSheet(null)}
           onFinish={(reason) => run(() => finishWorkout(workoutId, reason))} />
       )}
     </div>
   );
 }
 
-function SecondaryButton({ children, icon, onClick, disabled, danger }: {
-  children: React.ReactNode; icon: React.ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean;
+/** Time since the workout started. Its own component so the tick re-renders only this. */
+const Elapsed = memo(function Elapsed({ startedAt }: { startedAt: string | null }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const secs = startedAt && now ? (now - Date.parse(startedAt)) / 1000 : 0;
+  return <span className="num min-w-11 text-end text-sm text-muted" dir="ltr">{now ? clock(secs) : ''}</span>;
+});
+
+/** Bottom bar: what comes next, or the rest countdown after a saved set. */
+function RestFooter({ restEnd, onSkip, next, restSeconds, r }: {
+  restEnd: number | null; onSkip: () => void; next: string; restSeconds: number; r: Dictionary['runner'];
 }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!restEnd) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [restEnd]);
+  const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
-        danger ? 'border-red-500/30 text-red-400 hover:border-red-500/60' : 'border-slate-700 text-slate-300 hover:border-slate-500'
-      }`}
-    >
-      {icon}{children}
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-ink" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <div className="mx-auto flex max-w-[480px] items-center justify-between gap-3 px-[18px] pb-[22px] pt-3.5 text-[13px] text-muted">
+        {restLeft > 0 ? (
+          <>
+            <span className="flex items-center gap-2 font-bold text-ember-2">
+              {r.resting} <span className="num text-lg text-paper" dir="ltr">{clock(restLeft)}</span>
+            </span>
+            <button type="button" onClick={onSkip} className="min-h-11 rounded-lg px-3 font-bold text-ember-2 hover:text-ember-3">{r.skipRest}</button>
+          </>
+        ) : (
+          <>
+            <span className="truncate">{r.next} <b className="text-paper">{next}</b></span>
+            <span className="flex-none">{r.restAfter(clock(restSeconds))}</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StepButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick}
+      className="size-16 rounded-full border border-line-2 bg-surface text-[30px] text-paper transition-transform hover:bg-raised active:scale-95">
+      {children}
     </button>
   );
 }
 
-function Sheet({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+function GhostButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div
-        className="w-full max-w-md space-y-4 rounded-t-2xl border border-slate-800 bg-slate-900 p-5 sm:rounded-2xl"
+    <button type="button" onClick={onClick} disabled={disabled}
+      className="h-[46px] rounded-xl border border-line-2 text-[13px] text-soft hover:border-line-3 hover:text-paper disabled:opacity-60">
+      {children}
+    </button>
+  );
+}
+
+// ── Sheets ───────────────────────────────────────────────────────────────────
+
+export function Sheet({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title}
+        className="sheet-in w-full max-w-[480px] space-y-4 rounded-t-[20px] border border-line bg-surface p-5"
         style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom, 0px))' }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 className="text-lg font-bold text-white">{title}</h2>
+        onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto h-1 w-10 rounded-full bg-line-2" aria-hidden />
+        <h2 className="text-lg font-extrabold">{title}</h2>
         {children}
       </div>
     </div>
   );
 }
 
-function Chip({ active, onClick, children, danger }: { active: boolean; onClick: () => void; children: React.ReactNode; danger?: boolean }) {
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-        active
-          ? danger ? 'border-red-500/60 bg-red-500/15 text-red-300' : 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
-          : 'border-slate-700 text-slate-300 hover:border-slate-500'
-      }`}
-    >
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`min-h-10 rounded-[10px] border px-3 text-[13px] ${
+        active ? 'border-paper bg-paper font-extrabold text-ink' : 'border-line-2 text-soft hover:border-line-3'}`}>
       {children}
     </button>
   );
 }
+
+const primaryBtn = 'h-12 rounded-xl bg-ember text-[15px] font-black text-ink disabled:opacity-50';
+const ghostBtn   = 'h-12 rounded-xl border border-line-2 text-sm text-soft hover:border-line-3 disabled:opacity-50';
 
 function SwapSheet({ t, exercise, pending, onClose, onSwap }: {
   t: Dictionary['workout']; exercise: RunnerExercise; pending: boolean; onClose: () => void;
@@ -307,40 +337,30 @@ function SwapSheet({ t, exercise, pending, onClose, onSwap }: {
 
   return (
     <Sheet title={t.swapTitle} onClose={onClose}>
-      <p className="text-xs text-slate-500">{t.swapWhy}</p>
+      <p className="text-xs text-muted">{t.swapWhy}</p>
       <div className="flex flex-wrap gap-2">
-        {(['no_equipment', 'too_hard', 'uncomfortable'] as const).map((r) => (
-          <Chip key={r} active={reason === r} onClick={() => setReason(r)}>{t.swapReasons[r]}</Chip>
+        {(['no_equipment', 'too_hard', 'uncomfortable'] as const).map((x) => (
+          <Chip key={x} active={reason === x} onClick={() => setReason(x)}>{t.swapReasons[x]}</Chip>
         ))}
       </div>
-      <p className="text-xs text-slate-500">{t.alternatives}</p>
+      <p className="text-xs text-muted">{t.alternatives}</p>
       {options.length === 0 ? (
-        <p className="text-sm text-slate-400">{t.noAlternatives}</p>
+        <p className="text-sm text-soft">{t.noAlternatives}</p>
       ) : (
         <div className="space-y-2">
           {options.map((o) => (
-            <button
-              key={o.exerciseId}
-              type="button"
-              onClick={() => setChoice(o.exerciseId)}
-              className={`flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-sm ${
-                picked?.exerciseId === o.exerciseId ? 'border-cyan-500/60 bg-cyan-500/10 text-white' : 'border-slate-700 text-slate-300'
-              }`}
-            >
+            <button key={o.exerciseId} type="button" onClick={() => setChoice(o.exerciseId)}
+              className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-3.5 text-sm ${
+                picked?.exerciseId === o.exerciseId ? 'border-ember bg-ember-bg text-paper' : 'border-line-2 text-soft'}`}>
               <span>{o.name}</span>
-              <span className="text-xs text-slate-500">{t.stage(o.stage)}</span>
+              <span className="text-xs text-muted">{t.stage(o.stage)}</span>
             </button>
           ))}
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={onClose} className="rounded-lg border border-slate-700 py-2.5 text-sm text-slate-300">{t.cancel}</button>
-        <button
-          type="button"
-          disabled={!picked || pending}
-          onClick={() => picked && onSwap(reason, picked.exerciseId)}
-          className="rounded-lg bg-cyan-500 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50"
-        >
+        <button type="button" onClick={onClose} className={ghostBtn}>{t.cancel}</button>
+        <button type="button" disabled={!picked || pending} onClick={() => picked && onSwap(reason, picked.exerciseId)} className={primaryBtn}>
           {t.doSwap}
         </button>
       </div>
@@ -357,40 +377,41 @@ function PainSheet({ t, areas, pending, onClose, onReport }: {
     <Sheet title={t.painTitle} onClose={onClose}>
       <div className="flex flex-wrap gap-2">
         {(Object.keys(areas) as BodyArea[]).map((a) => (
-          <Chip key={a} danger active={area === a} onClick={() => setArea(a)}>{areas[a]}</Chip>
+          <Chip key={a} active={area === a} onClick={() => setArea(a)}>{areas[a]}</Chip>
         ))}
       </div>
       {area && (
-        <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">{t.painNote(areas[area])}</p>
+        <p className="rounded-xl border border-frozen-line/40 bg-frozen/40 p-3 text-xs leading-normal text-frozen-line">{t.painNote(areas[area])}</p>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" disabled={!area || pending} onClick={() => area && onReport(area, true)}
-          className="rounded-lg border border-slate-700 py-2.5 text-sm text-slate-300 disabled:opacity-50">{t.endToday}</button>
-        <button type="button" disabled={!area || pending} onClick={() => area && onReport(area, false)}
-          className="rounded-lg bg-cyan-500 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">{t.continueWithout}</button>
+        <button type="button" disabled={!area || pending} onClick={() => area && onReport(area, true)} className={ghostBtn}>{t.endToday}</button>
+        <button type="button" disabled={!area || pending} onClick={() => area && onReport(area, false)} className={primaryBtn}>{t.continueWithout}</button>
       </div>
     </Sheet>
   );
 }
 
-function FinishSheet({ t, left, pending, onClose, onFinish }: {
-  t: Dictionary['workout']; left: number; pending: boolean; onClose: () => void; onFinish: (reason?: EndReason) => void;
+function LeaveSheet({ t, r, left, pending, onClose, onFinish }: {
+  t: Dictionary['workout']; r: Dictionary['runner']; left: number; pending: boolean; onClose: () => void;
+  onFinish: (reason?: EndReason) => void;
 }) {
   const [reason, setReason] = useState<EndReason | undefined>(undefined);
   return (
-    <Sheet title={t.finishEarly} onClose={onClose}>
-      <p className="text-sm text-slate-300">{t.remaining(left)}</p>
-      <p className="text-xs text-slate-500">{t.notHard}</p>
-      <p className="text-xs text-slate-500">{t.whyEnd}</p>
-      <div className="flex flex-wrap gap-2">
-        {(['out_of_time', 'tired', 'other'] as const).map((r) => (
-          <Chip key={r} active={reason === r} onClick={() => setReason(reason === r ? undefined : r)}>{t.endReasons[r]}</Chip>
-        ))}
-      </div>
+    <Sheet title={r.leaveTitle} onClose={onClose}>
+      <p className="text-sm leading-normal text-soft">{r.leaveBody}</p>
+      {left > 0 && (
+        <>
+          <p className="text-xs text-muted">{t.remaining(left)} · {t.notHard}</p>
+          <div className="flex flex-wrap gap-2">
+            {(['out_of_time', 'tired', 'other'] as const).map((x) => (
+              <Chip key={x} active={reason === x} onClick={() => setReason(reason === x ? undefined : x)}>{t.endReasons[x]}</Chip>
+            ))}
+          </div>
+        </>
+      )}
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={onClose} className="rounded-lg border border-slate-700 py-2.5 text-sm text-slate-300">{t.backToWorkout}</button>
-        <button type="button" disabled={pending} onClick={() => onFinish(reason)}
-          className="rounded-lg bg-cyan-500 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">{t.savePartial}</button>
+        <Link href="/today" className={`${ghostBtn} flex items-center justify-center`}>{r.keepOpen}</Link>
+        <button type="button" disabled={pending} onClick={() => onFinish(reason)} className={primaryBtn}>{r.endNow}</button>
       </div>
     </Sheet>
   );

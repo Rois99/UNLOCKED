@@ -1,17 +1,23 @@
 /**
  * Shown instantly while a page's data loads (Next.js loading.tsx), so a tap
- * gives immediate feedback. Matches the app's layout: top bar, title, cards.
+ * gives immediate feedback. Same column and card shapes as the real screens,
+ * so nothing jumps when the content arrives.
  */
-export default function PageSkeleton({ cards = 3 }: { cards?: number }) {
+export default function PageSkeleton({ cards = 3, nav = true }: { cards?: number; nav?: boolean }) {
   return (
-    <div className="min-h-screen bg-slate-950" aria-busy="true">
-      <div className="fixed top-0 left-0 right-0 h-16 border-b border-slate-900 bg-slate-950/90" />
-      <main className="mx-auto max-w-xl animate-pulse space-y-4 px-5 pt-24 pb-28">
-        <div className="h-9 w-40 rounded-lg bg-slate-800/70" />
-        {Array.from({ length: cards }, (_, i) => (
-          <div key={i} className="h-24 rounded-xl border border-slate-800 bg-slate-900/60" />
+    <div className="min-h-dvh bg-ink" aria-busy="true">
+      <div className="mx-auto max-w-[480px] animate-pulse space-y-3 px-[18px] pt-[18px]">
+        <div className="flex items-center gap-2.5">
+          <div className="size-[38px] rounded-xl bg-raised" />
+          <div className="space-y-1.5"><div className="h-3 w-16 rounded bg-surface" /><div className="h-4 w-28 rounded bg-surface" /></div>
+        </div>
+        <div className="h-24 rounded-2xl border border-line bg-surface" />
+        <div className="h-52 rounded-[20px] bg-raised" />
+        {Array.from({ length: Math.max(0, cards - 2) }, (_, i) => (
+          <div key={i} className="h-20 rounded-[14px] border border-line bg-surface" />
         ))}
-      </main>
+      </div>
+      {nav && <div className="fixed inset-x-0 bottom-0 h-[72px] border-t border-divider bg-ink" />}
     </div>
   );
 }

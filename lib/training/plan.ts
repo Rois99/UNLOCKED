@@ -8,6 +8,7 @@
  * Server-only: uses the service-role client and must be called after the
  * caller has verified which user it is acting for.
  */
+import { cache } from 'react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import type { BodyArea, Exercise, Feedback, ProgressionStage, UserGoal } from '@/types';
 
@@ -35,14 +36,15 @@ export async function loadFitContext(userId: string, locationId?: string | null)
   };
 }
 
-export async function loadContent() {
+/** Goals' stages and every exercise. Small static tables; read once per request. */
+export const loadContent = cache(async () => {
   const [{ data: stages }, { data: exercises }] = await Promise.all([
     supabaseAdmin.from('progression_stages').select('*'),
     supabaseAdmin.from('exercises').select('*'),
   ]);
   const exById = new Map((exercises ?? []).map((e) => [e.id as string, e as Exercise]));
   return { stages: (stages ?? []) as ProgressionStage[], exById };
-}
+});
 
 type LastPerformance = { values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null };
 
@@ -111,22 +113,24 @@ export type PlanTexts = {
   lowerStage: (exercise: string) => string;
 };
 
+export type PlannedRow = { exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number };
+
 /**
- * Creates today's workout for the user (status in_progress) and returns its id.
- * Every active goal gets its stage exercise; the planned value per set builds
- * on the last performance (+1 when it felt easy), clamped to the stage range.
+ * What today's workout would be, without saving anything: every active goal
+ * gets its stage exercise; the planned value per set builds on the last
+ * performance (+1 when it felt easy), clamped to the stage range. Today shows
+ * this as a preview; createWorkout saves the same plan.
  */
-export async function createWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string): Promise<string> {
-  const [{ data: goals }, content, fit] = await Promise.all([
+export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string) {
+  const [{ data: goals }, content, fit, { count: prior }] = await Promise.all([
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null).order('priority'),
     loadContent(),
     loadFitContext(userId),
+    supabaseAdmin.from('workouts').select('id', { count: 'exact', head: true }).eq('user_id', userId).in('status', ['completed', 'partial']),
   ]);
 
   const notes: string[] = [];
-  const rows: {
-    exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number;
-  }[] = [];
+  const rows: PlannedRow[] = [];
 
   const picks = ((goals ?? []) as UserGoal[]).map((goal) => ({ goal, pick: pickStage(goal, content.stages, content.exById, fit.ctx) }));
   const lasts = await lastPerformances(userId, picks.flatMap((p) => (p.pick ? [p.pick.exercise.id] : [])));
@@ -145,24 +149,27 @@ export async function createWorkout(userId: string, texts: PlanTexts, exName: (e
     rows.push({ exercise: pick.exercise, goalId: goal.goal_id, stage: pick.stage, planned });
   }
 
-  const { data: prior } = await supabaseAdmin
-    .from('workouts').select('id', { count: 'exact', head: false }).eq('user_id', userId).in('status', ['completed', 'partial']).limit(1);
-  const explanation = notes.length > 0 ? notes.join(' ') : (prior && prior.length > 0 ? texts.keep : texts.first);
+  const explanation = notes.length > 0 ? notes.join(' ') : ((prior ?? 0) > 0 ? texts.keep : texts.first);
+  return { rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen };
+}
+
+/** Creates today's workout for the user (status in_progress) and returns its id. */
+export async function createWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string): Promise<string> {
+  const { rows, explanation, locationId } = await planWorkout(userId, texts, exName);
 
   const today = new Date().toISOString().slice(0, 10);
   const { data: workout, error } = await supabaseAdmin
     .from('workouts')
     .insert({
       user_id: userId, scheduled_date: today, status: 'in_progress', started_at: new Date().toISOString(),
-      location_id: fit.locationId, generator: 'rules', explanation,
+      location_id: locationId, generator: 'rules', explanation,
     })
     .select('id')
     .single();
   if (error || !workout) throw new Error(error?.message ?? 'Could not create workout');
 
-  for (const [i, r] of rows.entries()) {
-    await insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, r.stage, r.planned);
-  }
+  // Exercises in parallel: one round trip instead of one per exercise.
+  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, r.stage, r.planned)));
   return workout.id as string;
 }
 
