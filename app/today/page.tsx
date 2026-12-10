@@ -119,7 +119,7 @@ export default async function TodayPage() {
             <h1 className="text-[17px] font-extrabold">{h.greeting(dayPart(now), username)}</h1>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-none items-center gap-1.5">
           {coins.enabled && (
             <Link href="/coins" aria-label={t.coins.chipLabel(coins.balance)}
               className="press flex h-[34px] items-center gap-[5px] rounded-[10px] border border-gold-line bg-gold-bg px-[9px] text-sm font-extrabold text-gold">
@@ -127,7 +127,7 @@ export default async function TodayPage() {
             </Link>
           )}
           {summary.streak > 0 && (
-            <Link href="/progress" className="press flex h-[34px] items-center gap-[5px] rounded-[10px] border border-ember-line bg-ember-bg px-[11px] text-sm font-extrabold text-ember-2">
+            <Link href="/progress" className="press flex h-[34px] whitespace-nowrap items-center gap-[5px] rounded-[10px] border border-ember-line bg-ember-bg px-[11px] text-sm font-extrabold text-ember-2">
               <FlameIcon className="flicker text-ember" />{h.streakChip(summary.streak)}
             </Link>
           )}
