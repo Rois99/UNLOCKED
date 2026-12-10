@@ -206,6 +206,10 @@ export default async function TodayPage() {
         })}
       </section>
 
+      <Link href="/goals" className="mx-[18px] mt-1.5 flex h-10 items-center justify-end text-xs font-bold text-muted hover:text-soft">
+        {t.goalsPage.edit}
+      </Link>
+
       {/* ── Attempt day ───────────────────────────────────────────── */}
       {open && openGoal && (
         <Link href={`/attempt/${openGoal.id}`}

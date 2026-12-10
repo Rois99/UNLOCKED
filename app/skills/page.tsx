@@ -6,6 +6,9 @@ import type { DbSkillRow, DbDependencyRow } from '@/lib/skillUtils';
 import { calcLevel } from '@/lib/skillUtils';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
+import { loadGoals } from '@/lib/training/goals';
+import { loadContent } from '@/lib/training/plan';
+import type { SkillInfo } from '@/components/skills/UploadProofModal';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -23,12 +26,33 @@ export default async function SkillsPage() {
     { data: skills = [] },
     { data: deps   = [] },
     { data: unlockedRows = [] },
+    goals,
+    { exById },
   ] = await Promise.all([
     supabaseAdmin.from('skills').select('*').order('xp'),
     supabaseAdmin.from('skill_dependencies').select('skill_id, prerequisite_id'),
     supabaseAdmin.from('user_unlocked_skills').select('skill_id').eq('user_id', user.id),
+    loadGoals(user.id, locale),
+    loadContent(),
   ]);
   const unlockedSkillIds = (unlockedRows ?? []).map((r: { skill_id: string }) => r.skill_id);
+
+  // What each skill's sheet offers: its target and standard, and one next step.
+  const sk = t.skillSheet;
+  const info: Record<string, SkillInfo> = {};
+  for (const s of (skills ?? []) as (DbSkillRow & { exercise_id?: string | null; target_value?: number | null })[]) {
+    const ex = s.exercise_id ? exById.get(s.exercise_id) : undefined;
+    const goal = goals.find((g) => g.skillId === s.id);
+    const link = unlockedSkillIds.includes(s.id) ? { href: `/trophy/${s.id}`, label: sk.openTrophy }
+      : goal ? { href: `/attempt/${goal.id}`, label: sk.planAttempt }
+      : ex && goals.length < 4 ? { href: '/goals', label: sk.setGoal }
+      : null;
+    info[s.id] = {
+      target: s.target_value && ex ? sk.target(s.target_value, localName(ex, locale)) : null,
+      standard: ex ? ((locale === 'he' && ex.standard_he) || ex.standard || null) : null,
+      link,
+    };
+  }
 
   // ── XP header stats ──────────────────────────────────────────────────────
   const totalXP    = (skills as DbSkillRow[])
@@ -66,6 +90,8 @@ export default async function SkillsPage() {
           allDeps={deps            as DbDependencyRow[]}
           unlockedSkillIds={unlockedSkillIds}
           labels={{ dragHint: ts.dragHint, or: ts.or }}
+          info={info}
+          sheetLabels={{ close: sk.close, noGoal: sk.noGoal }}
         />
       </div>
     </AppShell>
