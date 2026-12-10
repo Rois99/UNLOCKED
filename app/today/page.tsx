@@ -34,9 +34,8 @@ export default async function TodayPage() {
   const { locale, t } = await getI18n();
   const h = t.home;
 
-  await closeStaleWorkouts(userId);
-  const locationId = await todaysLocation(userId);
-
+  const coinsLoad = loadCoins(userId);   // starts now, awaited with the partner below
+  const [, locationId] = await Promise.all([closeStaleWorkouts(userId), todaysLocation(userId)]);
   // Everything in one parallel wave; the loaders are cached per request.
   const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview, period, plannedWeeks] =
     await Promise.all([
@@ -101,7 +100,7 @@ export default async function TodayPage() {
   // ── Partner ─────────────────────────────────────────────────────────────
   const [duo, coins] = await Promise.all([
     partner?.status === 'active' ? duoWeek(userId, partner.other.id) : null,
-    loadCoins(userId),
+    coinsLoad,
   ]);
   const earned = coins.fresh.reduce((n, a) => n + a.amount, 0);
   const incoming = partner ? null : await readInvite((await cookies()).get(INVITE_COOKIE)?.value);

@@ -23,6 +23,7 @@ const plexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: 'UNLOCKED',
   description: 'Calisthenics training that builds your plan, keeps your streak and unlocks trophies you earn.',
+  appleWebApp: { capable: true, title: 'UNLOCKED', statusBarStyle: 'black' },
 };
 
 export const viewport: Viewport = {

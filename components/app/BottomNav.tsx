@@ -15,7 +15,8 @@ const NAV = [
 /**
  * The bottom bar, rendered once in the root layout so it stays on screen
  * while pages change: the tab lights up the moment it is tapped, before the
- * next page has loaded.
+ * next page has loaded. The four tabs are prefetched in full, so switching
+ * between them is instant once they have loaded once.
  */
 export default function BottomNav({ nav }: { nav: Dictionary['nav'] }) {
   const pathname = usePathname();
@@ -28,7 +29,7 @@ export default function BottomNav({ nav }: { nav: Dictionary['nav'] }) {
         {NAV.map(({ key, href, Icon }) => {
           const on = key === active.key;
           return (
-            <Link key={key} href={href} aria-current={on ? 'page' : undefined}
+            <Link key={key} href={href} prefetch aria-current={on ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 text-[11px] transition-colors ${on ? 'font-bold text-ember-2' : 'text-muted hover:text-soft'}`}>
               {on && <span aria-hidden className="pop absolute top-0 h-[3px] w-8 rounded-b-full bg-ember" />}
               <span key={on ? 'on' : 'off'} className={on ? 'bump' : undefined}><Icon /></span>

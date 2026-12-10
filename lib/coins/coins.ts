@@ -29,19 +29,23 @@ export const loadCoins = cache(async (userId: string): Promise<Coins> => {
   ];
   const owed = owedAwards(periods);
 
-  const { data: inserted, error } = await supabaseAdmin
-    .from('coin_ledger')
-    .upsert(owed.map((a) => ({ user_id: userId, amount: a.amount, reason: a.reason, ref: a.ref })), { onConflict: 'user_id,ref', ignoreDuplicates: true })
-    .select('ref');
-  if (error) return OFF;
-
-  const { data: rows, error: readErr } = await supabaseAdmin
-    .from('coin_ledger').select('amount, reason, ref, created_at')
-    .eq('user_id', userId).order('created_at', { ascending: false });
-  if (readErr) return OFF;
+  // Pay what is owed and read the ledger in one round trip; rows inserted by
+  // the upsert may not be in the read yet, so they are merged in below.
+  const [{ data: inserted, error }, { data: rows, error: readErr }] = await Promise.all([
+    supabaseAdmin
+      .from('coin_ledger')
+      .upsert(owed.map((a) => ({ user_id: userId, amount: a.amount, reason: a.reason, ref: a.ref })), { onConflict: 'user_id,ref', ignoreDuplicates: true })
+      .select('amount, reason, ref, created_at'),
+    supabaseAdmin
+      .from('coin_ledger').select('amount, reason, ref, created_at')
+      .eq('user_id', userId).order('created_at', { ascending: false }),
+  ]);
+  if (error || readErr) return OFF;
 
   const freshRefs = new Set((inserted ?? []).map((r) => r.ref));
-  const history = (rows ?? []).map((r) => ({ amount: r.amount, reason: r.reason, ref: r.ref, createdAt: r.created_at }));
+  const seen = new Set((rows ?? []).map((r) => r.ref));
+  const all = [...(inserted ?? []).filter((r) => !seen.has(r.ref)), ...(rows ?? [])];
+  const history = all.map((r) => ({ amount: r.amount, reason: r.reason, ref: r.ref, createdAt: r.created_at }));
   return {
     enabled: true,
     balance: history.reduce((n, r) => n + r.amount, 0),
