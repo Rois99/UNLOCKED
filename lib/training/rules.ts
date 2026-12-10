@@ -71,6 +71,27 @@ export function plannedSets(stageSets: number, hardInARow: number): number {
   return hardInARow >= 2 ? Math.max(1, stageSets - 1) : stageSets;
 }
 
+/** Share of the opening-check number trained per set in the first workout (15 pull-ups → 3 × 10). */
+export const BASELINE_SHARE = 0.65;
+
+/**
+ * Planned value per set (pure).
+ *  - From the last performance (+1 when it felt easy); with none yet, from the
+ *    opening-check number (BASELINE_SHARE of it); with neither, the stage minimum.
+ *  - Never below the stage minimum. Capped at the stage maximum, except on the
+ *    last stage of a track: there is nothing to move up to, so the stage
+ *    maximum must not hold back someone who already does more.
+ */
+export function plannedValue(o: {
+  last: number | null; feltEasy: boolean; baseline: number | null;
+  stage: { target_min: number; target_max: number }; isTop: boolean;
+}): number {
+  let value = o.last ?? (o.baseline && o.baseline > 0 ? Math.max(1, Math.round(o.baseline * BASELINE_SHARE)) : o.stage.target_min);
+  if (o.last !== null && o.feltEasy) value += 1;
+  value = Math.max(value, o.stage.target_min);
+  return o.isTop ? Math.min(value, 999) : Math.min(value, o.stage.target_max);
+}
+
 /** The short version of a workout: one set less per exercise and at most two exercises. */
 export const SHORT_MAX_EXERCISES = 2;
 export function shortSets(sets: number): number {

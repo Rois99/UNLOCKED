@@ -88,7 +88,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
       const res = await completeOnboarding({
         answers: answers.map(Boolean),
         clearance, frozenAreas: frozen, improve,
-        goals: choices.map((c) => ({ ...c, stage: checks[c.goalId]!.stage! })),
+        goals: choices.map((c) => ({ ...c, stage: checks[c.goalId]!.stage!, baseline: Number(checks[c.goalId]!.value) || 0 })),
         days, minutes,
         location: { name: locName, equipment: locEquip },
       });

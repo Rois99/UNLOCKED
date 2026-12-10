@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   daysSince, goalFrequency, goalsForToday, nextAttemptAllowed, nextStage, parseLocationCookie, plannedSets,
-  restedMuscles, shortSets, shouldAskImprovement, hasBackToBack, spreadDays, moveDay, suggestWeek, weekBalance,
+  plannedValue, restedMuscles, shortSets, shouldAskImprovement, hasBackToBack, spreadDays, moveDay, suggestWeek, weekBalance,
 } from '@/lib/training/rules';
 
 const goals = [
@@ -123,5 +123,31 @@ describe('my week', () => {
   it('knows when there are fewer days than workouts', () => {
     expect(weekBalance(3, [0], 6, false)).toEqual({ owed: 2, daysLeft: 1, short: true });
     expect(weekBalance(3, [0], 4, false).short).toBe(false);
+  });
+});
+
+describe('plannedValue', () => {
+  const top = { target_min: 1, target_max: 5 };
+  const mid = { target_min: 3, target_max: 6 };
+  it('starts the first workout from the opening-check number', () => {
+    expect(plannedValue({ last: null, feltEasy: false, baseline: 15, stage: top, isTop: true })).toBe(10);
+    expect(plannedValue({ last: null, feltEasy: false, baseline: 20, stage: { target_min: 1, target_max: 8 }, isTop: true })).toBe(13);
+  });
+  it('falls back to the stage minimum without a number', () => {
+    expect(plannedValue({ last: null, feltEasy: false, baseline: null, stage: top, isTop: true })).toBe(1);
+    expect(plannedValue({ last: null, feltEasy: false, baseline: 0, stage: mid, isTop: false })).toBe(3);
+  });
+  it('builds on the last session, +1 when it felt easy', () => {
+    expect(plannedValue({ last: 12, feltEasy: true, baseline: 15, stage: top, isTop: true })).toBe(13);
+    expect(plannedValue({ last: 4, feltEasy: false, baseline: null, stage: mid, isTop: false })).toBe(4);
+  });
+  it('caps at the stage maximum except on the last stage', () => {
+    expect(plannedValue({ last: 6, feltEasy: true, baseline: null, stage: mid, isTop: false })).toBe(6);
+    expect(plannedValue({ last: null, feltEasy: false, baseline: 20, stage: mid, isTop: false })).toBe(6);
+    expect(plannedValue({ last: 30, feltEasy: true, baseline: null, stage: top, isTop: true })).toBe(31);
+  });
+  it('never goes below the stage minimum', () => {
+    expect(plannedValue({ last: 1, feltEasy: false, baseline: null, stage: mid, isTop: false })).toBe(3);
+    expect(plannedValue({ last: null, feltEasy: false, baseline: 2, stage: mid, isTop: false })).toBe(3);
   });
 });

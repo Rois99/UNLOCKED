@@ -14,7 +14,7 @@ import { loadHistory, loadWeekPlan } from '@/lib/training/history';
 import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { weekStart } from '@/lib/progress';
 import {
-  LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, daysSince, goalsForToday, nextStage, plannedSets, restedMuscles, shortSets,
+  LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, daysSince, goalsForToday, nextStage, plannedSets, plannedValue, restedMuscles, shortSets,
 } from '@/lib/training/rules';
 import { aiEnabled, generateAiPlan } from '@/lib/training/generator/ai';
 import type { BodyArea, Exercise, Feedback, ProgressionStage, UserGoal } from '@/types';
@@ -55,6 +55,7 @@ export const loadContent = cache(async () => {
 
 type LastPerformance = {
   values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null;
+  finishedAt: string;
   /** How many of the most recent sessions in a row (up to 2) felt hard. */
   hardInARow: number;
 };
@@ -103,7 +104,7 @@ export async function lastPerformances(
     if (values.length === 0) continue;
     seen.set(r.exercise_id, n + 1);
     if (n === 0) {
-      result.set(r.exercise_id, { values, feedback: r.feedback, workoutFeedback: r.workouts.feedback, hardInARow: hard(r) ? 1 : 0 });
+      result.set(r.exercise_id, { values, feedback: r.feedback, workoutFeedback: r.workouts.feedback, finishedAt: r.workouts.finished_at!, hardInARow: hard(r) ? 1 : 0 });
     } else {
       const last = result.get(r.exercise_id)!;
       if (last.hardInARow === 1 && hard(r)) last.hardInARow = 2;
@@ -219,19 +220,28 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   if (longBreak) notes.push(texts.welcomeBack);
 
   let rows: PlannedRow[] = picks.map((pick) => {
-    const last = longBreak ? null : lasts.get(pick.exercise.id) ?? null;
-    let value = last ? Math.max(...last.values) : pick.stage.target_min;
-    const feltEasy = last && (last.feedback === 'easy' || last.workoutFeedback === 'easy');
-    if (feltEasy) {
-      value += 1;
-      notes.push(texts.easier(exName(pick.exercise)));
-    }
-    value = Math.min(Math.max(value, pick.stage.target_min), pick.stage.target_max);
+    // The opening-check number belongs to the goal's current stage exercise, and
+    // it wins over sessions logged before it was given.
+    const baseline = !longBreak && !pick.lowered ? pick.goal.baseline_value ?? null : null;
+    const baselineAt = baseline ? pick.goal.baseline_at ?? null : null;
+    let last = longBreak ? null : lasts.get(pick.exercise.id) ?? null;
+    if (last && baselineAt && Date.parse(last.finishedAt) < Date.parse(baselineAt)) last = null;
+    const feltEasy = Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy'));
+    if (feltEasy) notes.push(texts.easier(exName(pick.exercise)));
+    const isTop = !content.stages.some((s) => s.goal_id === pick.goal.goal_id && s.stage > pick.stage.stage);
+    const value = plannedValue({
+      last: last ? Math.max(...last.values) : null,
+      feltEasy,
+      baseline,
+      stage: pick.stage, isTop,
+    });
     let sets = plannedSets(pick.stage.sets, last?.hardInARow ?? 0);
     if (sets < pick.stage.sets) notes.push(texts.fewerSets(exName(pick.exercise)));
     if (longBreak) sets = shortSets(sets);
     if (pick.lowered) notes.push(texts.lowerStage(exName(pick.exercise)));
-    return { exercise: pick.exercise, goalId: pick.goal.goal_id, stage: pick.stage, planned: value, sets };
+    // Past the last stage's maximum the range shown in the workout grows with the plan.
+    const stage = value > pick.stage.target_max ? { ...pick.stage, target_max: value } : pick.stage;
+    return { exercise: pick.exercise, goalId: pick.goal.goal_id, stage, planned: value, sets };
   });
 
   if (opts.short) {
@@ -357,7 +367,10 @@ export async function applyProgression(userId: string, workoutId: string) {
     if (next !== goal.current_stage) changes.set(goal.id, next);
   }
 
-  await Promise.all([...changes].map(([id, stage]) => supabaseAdmin.from('user_goals').update({ current_stage: stage }).eq('id', id)));
+  // A new stage means a new exercise: the opening-check number no longer applies.
+  const hadBaseline = new Set((goals ?? []).filter((g) => g.baseline_value != null).map((g) => g.id as string));
+  await Promise.all([...changes].map(([id, stage]) => supabaseAdmin.from('user_goals')
+    .update(hadBaseline.has(id) ? { current_stage: stage, baseline_value: null } : { current_stage: stage }).eq('id', id)));
 }
 
 /** Workouts left open for more than 3 hours are saved as partial. */

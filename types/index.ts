@@ -107,6 +107,10 @@ export interface UserGoal {
   exercise_id:   string | null;   // kind = 'personal'
   target_value:  number | null;   // kind = 'personal'
   current_stage: number;
+  /** Opening-check number for the current stage's exercise; cleared when the stage changes. */
+  baseline_value?: number | null;
+  /** When baseline_value was given; sessions logged before it are ignored for planning. */
+  baseline_at?: string | null;
   created_at:    string;
   archived_at:   string | null;
 }

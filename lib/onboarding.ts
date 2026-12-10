@@ -16,7 +16,9 @@ export type OnboardingPayload = {
   clearance:   boolean;
   frozenAreas: BodyArea[];
   improve:     boolean;
-  goals: { goalId: string; kind: 'trophy' | 'personal'; skillId?: string; target?: number; stage: number }[];
+  goals: { goalId: string; kind: 'trophy' | 'personal'; skillId?: string; target?: number; stage: number;
+    /** The number the user reported for that stage's exercise in the opening check. */
+    baseline?: number }[];
   days:        number[];
   minutes:     number;
   location:    { name: string; equipment: string[] };
