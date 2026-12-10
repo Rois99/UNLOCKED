@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import AppShell from '@/components/app/AppShell';
 import Avatar from '@/components/avatar/Avatar';
-import { CupIcon, FlameIcon, ForwardIcon, GearIcon, PencilIcon } from '@/components/ui/icons';
+import { CupIcon, FlameIcon, ForwardIcon, GearIcon, MedalIcon, PencilIcon } from '@/components/ui/icons';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { calcAge, calcLevel } from '@/lib/skillUtils';
@@ -9,6 +9,7 @@ import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import { parseLook } from '@/lib/avatar';
 import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { loadPeriod } from '@/lib/training/period';
 import { buildSeries, weeklySummary } from '@/lib/progress';
 import { loadPartnership } from '@/lib/social/partner';
 import { nowMs } from '@/lib/time';
@@ -31,7 +32,7 @@ export default async function ProfilePage() {
   const { locale, t } = await getI18n();
   const tp = t.profilePage;
 
-  const [{ data }, history, plan, partner] = await Promise.all([
+  const [{ data }, history, plan, partner, period] = await Promise.all([
     supabaseAdmin
       .from('profiles')
       .select(`id, username, height_m, weight_kg, dob, bio, location, is_coach, joined_at, instagram_handle, motivation_quote, avatar,
@@ -41,6 +42,7 @@ export default async function ProfilePage() {
     loadHistory(userId),
     loadWeekPlan(userId),
     loadPartnership(userId),
+    loadPeriod(userId),
   ]);
   const profile = data as unknown as ProfileRow | null;
 
@@ -54,7 +56,7 @@ export default async function ProfilePage() {
   const xpInto   = totalXP % 1000;
   const age      = profile.dob ? calcAge(profile.dob) : null;
   const finished = toFinished(history);
-  const streak   = weeklySummary(finished, buildSeries(finished), plan.days.length).streak;
+  const streak   = weeklySummary(finished, buildSeries(finished), plan.days.length, new Date(), period.frozen).streak;
   const dateLocale = locale === 'he' ? 'he-IL' : 'en-GB';
   const look = parseLook(profile.avatar);
 
@@ -128,6 +130,24 @@ export default async function ProfilePage() {
         )}
       </section>
 
+      {/* ── Process achievements (completed periods) ──────────────── */}
+      {period.closed.length > 0 && (
+        <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
+          <h2 className="text-base font-extrabold">{t.period.history}</h2>
+          <ul className="mt-3 space-y-2">
+            {period.closed.map((c) => (
+              <li key={c.id} className="flex items-center gap-2.5 rounded-[14px] border border-gold-line bg-gold-bg p-3">
+                <MedalIcon className="flex-none text-gold" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-extrabold">{t.period.achievement(c.weeks)}</div>
+                  <div className="text-[11px] text-gold-soft">{t.period.achievementLine(c.savedWeeks, c.weeks, c.pauseDays)}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* ── Body ──────────────────────────────────────────────────── */}
       <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
         <div className="flex items-center justify-between">
@@ -144,6 +164,8 @@ export default async function ProfilePage() {
       </section>
 
       <nav className="mx-[18px] mt-3 divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
+        <Row href="/goals" label={t.goalsPage.title} />
+        <Row href="/period" label={period.active ? t.period.chip(period.active.state.week, period.active.weeks) : t.period.title} />
         <Row href="/partner" label={partner ? `${t.settingsMore.partner} · ${partner.other.username}` : t.home.partnerInvite} />
         <Row href="/profile/avatar" label={t.settingsMore.avatar} />
         <Row href="/settings" label={tp.settings} />

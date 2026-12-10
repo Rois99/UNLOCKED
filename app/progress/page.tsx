@@ -9,6 +9,7 @@ import { getI18n } from '@/lib/i18n/server';
 import { localName, type Dictionary } from '@/lib/i18n/dictionaries';
 import { buildSeries, weeklySummary, weekStart } from '@/lib/progress';
 import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { loadPeriod } from '@/lib/training/period';
 import { loadContent } from '@/lib/training/plan';
 import { loadGoals } from '@/lib/training/goals';
 import { FROZEN_PARTS, muscleLevels, summarize, type LoggedSet, type Muscle } from '@/lib/training/muscles';
@@ -29,13 +30,14 @@ export default async function ProgressPage() {
   const { locale, t } = await getI18n();
   const p = t.progressScreen;
 
-  const [history, plan, goals, { exById }, { data: profile }, { data: frozenRows }] = await Promise.all([
+  const [history, plan, goals, { exById }, { data: profile }, { data: frozenRows }, period] = await Promise.all([
     loadHistory(userId),
     loadWeekPlan(userId),
     loadGoals(userId, locale),
     loadContent(),
     supabaseAdmin.from('profiles').select('avatar').eq('id', userId).maybeSingle(),
     supabaseAdmin.from('frozen_areas').select('area').eq('user_id', userId).is('released_at', null),
+    loadPeriod(userId),
   ]);
 
   const now = new Date();
@@ -79,7 +81,7 @@ export default async function ProgressPage() {
   const finished = toFinished(history);
   const series   = buildSeries(finished);
   const planned  = plan.days.length;
-  const week     = weeklySummary(finished, series, planned, now);
+  const week     = weeklySummary(finished, series, planned, now, period.frozen);
   const sunday   = weekStart(now).getTime();
   const thisWeek = history.filter((w) => Date.parse(w.finishedAt) >= sunday);
   const setsThisWeek = thisWeek.reduce((n, w) => n + w.exercises.reduce((m, e) => m + e.sets.length, 0), 0);

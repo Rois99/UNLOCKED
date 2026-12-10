@@ -19,12 +19,19 @@ export function workoutsPerWeek(history: HistoryWorkout[], weeks: number, now = 
 /**
  * Consecutive weeks (ending now) in which both reached their plan. The
  * current week counts once both reach it and never breaks the streak while
- * it is still open.
+ * it is still open. A week in which either partner paused is frozen: it
+ * neither counts nor breaks the streak.
  */
-export function sharedStreak(mine: number[], theirs: number[], myPlan: number, theirPlan: number): number {
+export function sharedStreak(
+  mine: number[], theirs: number[], myPlan: number, theirPlan: number, frozen: ReadonlySet<number> = new Set(),
+): number {
   if (myPlan === 0 || theirPlan === 0) return 0;
   const met = (k: number) => (mine[k] ?? 0) >= myPlan && (theirs[k] ?? 0) >= theirPlan;
-  let streak = met(0) ? 1 : 0;
-  for (let k = 1; k < mine.length && met(k); k++) streak++;
+  let streak = met(0) && !frozen.has(0) ? 1 : 0;
+  for (let k = 1; k < mine.length; k++) {
+    if (frozen.has(k)) continue;
+    if (!met(k)) break;
+    streak++;
+  }
   return streak;
 }

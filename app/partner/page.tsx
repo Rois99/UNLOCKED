@@ -5,12 +5,16 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { duoWeek, loadPartnership } from '@/lib/social/partner';
 import { nowMs } from '@/lib/time';
-import { acceptPartner, endPartner, invitePartner, nudgePartner } from './actions';
+import { cookies } from 'next/headers';
+import CopyButton from '@/components/ui/CopyButton';
+import { INVITE_COOKIE, existingInvite, readInvite, siteOrigin } from '@/lib/social/invites';
+import { loadPeriod } from '@/lib/training/period';
+import { acceptInvite, acceptPartner, createInvite, dismissInvite, endPartner, nudgePartner } from './actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
 
-const ERRORS = ['notFound', 'busy', 'self'] as const;
+const ERRORS = ['notFound', 'busy', 'self', 'invite', 'private'] as const;
 
 export default async function PartnerPage({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { e } = await searchParams;
@@ -18,17 +22,42 @@ export default async function PartnerPage({ searchParams }: { searchParams: Prom
   const { t } = await getI18n();
   const pt = t.partner;
 
-  const [partner, { data: me }] = await Promise.all([
+  const jar = await cookies();
+  const [partner, { data: me }, incoming, link, origin] = await Promise.all([
     loadPartnership(userId),
     supabaseAdmin.from('profiles').select('username').eq('id', userId).maybeSingle(),
+    readInvite(jar.get(INVITE_COOKIE)?.value),
+    existingInvite(userId),
+    siteOrigin(),
   ]);
-  const error = ERRORS.find((x) => x === e);
+  const err = ERRORS.find((x) => x === e);
+  const p2 = t.partner2;
+  const errorText = err === 'invite' || err === 'private' ? p2[err] : err ? pt[err] : null;
+  const url = link ? `${origin}/join/${link}` : null;
 
   return (
     <div className="min-h-dvh bg-ink">
       <main className="mx-auto max-w-[480px] pb-16">
         <header className="px-[18px] pt-2.5"><BackLink href="/today">{pt.back}</BackLink></header>
-        {!partner && <Invite error={error ? pt[error] : null} pt={pt} />}
+        {!partner && incoming && incoming.inviterId !== userId && (
+          <section className="mx-[18px] mt-6 rounded-[20px] border border-ember-line bg-ember-bg p-5 text-center">
+            <Initial name={incoming.inviterName} duo />
+            <p className="mt-3 text-lg font-extrabold">{p2.incoming(incoming.inviterName)}</p>
+            <p className="mt-1 text-xs leading-normal text-ember-soft">{p2.incomingBody} {pt.privacy}</p>
+            <div className="mt-4 flex gap-2">
+              <form action={acceptInvite} className="flex-1">
+                <button className="h-12 w-full rounded-xl bg-ember font-black text-ink">{p2.accept}</button>
+              </form>
+              <form action={dismissInvite}>
+                <button className="h-12 rounded-xl border border-line-2 px-4 text-sm text-soft">{p2.notNow}</button>
+              </form>
+            </div>
+          </section>
+        )}
+        {!partner && (!incoming || incoming.inviterId === userId) && (
+          <Invite error={errorText} pt={pt} p2={p2} url={url} myName={me?.username ?? ''} />
+        )}
+        {partner && errorText && <p role="alert" className="mx-[18px] mt-3 text-xs text-danger">{errorText}</p>}
         {partner?.status === 'pending' && (
           <section className="mx-[18px] mt-6 rounded-[20px] border border-line bg-surface p-5 text-center">
             <Initial name={partner.other.username} duo />
@@ -48,18 +77,19 @@ export default async function PartnerPage({ searchParams }: { searchParams: Prom
             </div>
           </section>
         )}
-        {partner?.status === 'active' && <Active userId={userId} myName={me?.username ?? ''} partner={partner} pt={pt} />}
+        {partner?.status === 'active' && <Active userId={userId} myName={me?.username ?? ''} partner={partner} pt={pt} p2={p2} />}
       </main>
     </div>
   );
 }
 
 type PT = Awaited<ReturnType<typeof getI18n>>['t']['partner'];
+type P2 = Awaited<ReturnType<typeof getI18n>>['t']['partner2'];
 
-async function Active({ userId, myName, partner, pt }: {
-  userId: string; myName: string; partner: NonNullable<Awaited<ReturnType<typeof loadPartnership>>>; pt: PT;
+async function Active({ userId, myName, partner, pt, p2 }: {
+  userId: string; myName: string; partner: NonNullable<Awaited<ReturnType<typeof loadPartnership>>>; pt: PT; p2: P2;
 }) {
-  const duo = await duoWeek(userId, partner.other.id);
+  const [duo, period] = await Promise.all([duoWeek(userId, partner.other.id), loadPeriod(userId)]);
   const them = partner.other.username;
   const daysLeft = 6 - new Date().getDay();
   const theyLeft = Math.max(0, duo.them.planned - duo.them.done);
@@ -91,6 +121,15 @@ async function Active({ userId, myName, partner, pt }: {
         <Row name={myName} done={duo.me.done} planned={duo.me.planned} />
         <Row name={them} done={duo.them.done} planned={duo.them.planned} />
       </section>
+
+      {(duo.them.live || duo.them.paused || duo.me.paused || period.active) && (
+        <ul className="mx-[18px] mt-2 space-y-1 text-xs text-muted">
+          {duo.them.live && <li className="font-bold text-ember-2">● {p2.live(them)}</li>}
+          {duo.them.paused && <li>{p2.theyPaused(them)}</li>}
+          {duo.me.paused && <li>{p2.youPaused}</li>}
+          {period.active && <li>{p2.pauseLeft(period.active.state.pauseDaysLeft)}</li>}
+        </ul>
+      )}
 
       <section className="mx-[18px] mt-2.5 rounded-2xl border border-ember-line bg-ember-bg p-3.5">
         <div className="text-sm font-extrabold">
@@ -155,7 +194,8 @@ function Initial({ name, duo = false }: { name: string; duo?: boolean }) {
   );
 }
 
-function Invite({ error, pt }: { error: string | null; pt: PT }) {
+function Invite({ error, pt, p2, url, myName }: { error: string | null; pt: PT; p2: P2; url: string | null; myName: string }) {
+  const wa = url ? `https://wa.me/?text=${encodeURIComponent(p2.shareText(myName, url))}` : null;
   return (
     <section className="px-[18px] pt-6">
       <div className="flex items-center gap-3">
@@ -165,15 +205,20 @@ function Invite({ error, pt }: { error: string | null; pt: PT }) {
       </div>
       <h1 className="mt-5 text-[32px] font-black leading-tight">{pt.inviteTitle}</h1>
       <p className="mt-2 text-sm leading-normal text-soft">{pt.inviteBody}</p>
-      <form action={invitePartner} className="mt-5 space-y-2">
-        <label htmlFor="partner-username" className="text-[13px] font-bold text-soft">{pt.username}</label>
-        <div className="flex gap-2">
-          <input id="partner-username" name="username" required maxLength={40} autoComplete="off" autoCapitalize="none"
-            className="h-12 min-w-0 flex-1 rounded-xl border border-line-2 bg-surface px-3 text-paper focus:border-ember-2 focus:outline-none" />
-          <button className="h-12 rounded-xl bg-ember px-5 font-black text-ink">{pt.invite}</button>
+      <p className="mt-2 text-xs leading-normal text-muted">{p2.linkBody}</p>
+      {url && wa ? (
+        <div className="mt-5 space-y-2">
+          <div className="truncate rounded-xl border border-line-2 bg-surface px-3 py-3 font-mono text-xs text-soft" dir="ltr">{url}</div>
+          <a href={wa} target="_blank" rel="noopener noreferrer"
+            className="flex h-12 items-center justify-center rounded-xl bg-ember font-black text-ink">{p2.whatsapp}</a>
+          <CopyButton text={url} label={p2.copy} done={p2.copied} className="h-11 w-full rounded-xl border border-line-2 text-sm font-bold text-soft" />
         </div>
-        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-      </form>
+      ) : (
+        <form action={createInvite} className="mt-5">
+          <button className="h-12 w-full rounded-xl bg-ember font-black text-ink">{p2.makeLink}</button>
+        </form>
+      )}
+      {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
       <p className="mt-4 text-xs leading-normal text-muted">{pt.privacy}</p>
     </section>
   );

@@ -95,13 +95,18 @@ export type WeeklySummary = {
  * counts when its workouts reach the planned number; the current week counts
  * once it is met, and never breaks the streak while it is still in progress.
  */
-export function weeklySummary(workouts: FinishedWorkout[], series: ExerciseSeries[], planned: number, now = new Date()): WeeklySummary {
+export function weeklySummary(
+  workouts: FinishedWorkout[], series: ExerciseSeries[], planned: number, now = new Date(),
+  /** Week offsets (0 = this week) frozen by a pause: they neither count nor break the streak. */
+  paused: ReadonlySet<number> = new Set(),
+): WeeklySummary {
   const start = weekStart(now).getTime();
   const week  = 7 * DAY;
   const thisWeek = statsBetween(workouts, series, start, start + week);
 
-  let streak = thisWeek.workouts >= planned && planned > 0 ? 1 : 0;
+  let streak = thisWeek.workouts >= planned && planned > 0 && !paused.has(0) ? 1 : 0;
   for (let k = 1; k < 104 && planned > 0; k++) {
+    if (paused.has(k)) continue;
     const s = statsBetween(workouts, series, start - k * week, start - (k - 1) * week);
     if (s.workouts >= planned) streak++;
     else break;

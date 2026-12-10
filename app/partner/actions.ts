@@ -3,7 +3,9 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
+import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { INVITE_COOKIE, isTrainingOnly, openInvite, readInvite } from '@/lib/social/invites';
 
 async function live(userId: string) {
   const { data } = await supabaseAdmin
@@ -18,19 +20,44 @@ function done(error?: string) {
   redirect(error ? `/partner?e=${error}` : '/partner');
 }
 
-/** Invites a user by username. One live partnership per person. */
-export async function invitePartner(formData: FormData) {
+/** Makes (or reuses) the user's invite link; the partner screen shows it with a WhatsApp button. */
+export async function createInvite() {
   const userId = await requireUserId();
-  const username = String(formData.get('username') ?? '').trim().slice(0, 40);
-  if (!username) done('notFound');
+  if (await isTrainingOnly(userId)) done('private');
+  if (await live(userId)) done('busy');
+  await openInvite(userId);
+  done();
+}
 
-  const { data: other } = await supabaseAdmin.from('profiles').select('id').ilike('username', username).limit(1).maybeSingle();
-  if (!other) done('notFound');
-  if (other!.id === userId) done('self');
-  if (await live(userId) || await live(other!.id)) done('busy');
+/**
+ * Accepts the invite link the user arrived with (kept in a cookie). Opening
+ * the link and tapping "accept" is the approval, so the partnership starts
+ * active. One live partnership per person; "training only" users can't pair.
+ */
+export async function acceptInvite() {
+  const userId = await requireUserId();
+  const jar = await cookies();
+  const invite = await readInvite(jar.get(INVITE_COOKIE)?.value);
+  jar.delete(INVITE_COOKIE);
+  if (!invite) done('invite');
+  if (invite!.inviterId === userId) done('self');
+  if (await isTrainingOnly(userId) || await isTrainingOnly(invite!.inviterId)) done('private');
+  if (await live(userId) || await live(invite!.inviterId)) done('busy');
 
-  const { error } = await supabaseAdmin.from('partnerships').insert({ inviter_id: userId, invitee_id: other!.id });
+  const now = new Date().toISOString();
+  const { data: used } = await supabaseAdmin.from('partner_invites')
+    .update({ used_by: userId, used_at: now }).eq('token', invite!.token).is('used_by', null).select('token');
+  if (!used || used.length === 0) done('invite');
+  const { error } = await supabaseAdmin.from('partnerships').insert({
+    inviter_id: invite!.inviterId, invitee_id: userId, status: 'active', accepted_at: now,
+  });
   done(error ? 'busy' : undefined);
+}
+
+export async function dismissInvite() {
+  await requireUserId();
+  (await cookies()).delete(INVITE_COOKIE);
+  done();
 }
 
 export async function acceptPartner() {

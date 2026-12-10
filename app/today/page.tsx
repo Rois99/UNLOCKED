@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
+import { INVITE_COOKIE, readInvite } from '@/lib/social/invites';
 import Link from 'next/link';
 import AppShell from '@/components/app/AppShell';
 import { ArrowUpIcon, CheckIcon, CupIcon, FlameIcon, ForwardIcon } from '@/components/ui/icons';
@@ -7,7 +9,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import { closeStaleWorkouts, planWorkout } from '@/lib/training/plan';
-import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { isoDate, loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { dayOf, pauseOn } from '@/lib/training/periodRules';
+import { loadPeriod } from '@/lib/training/period';
 import { buildSeries, weeklySummary, weekStart } from '@/lib/progress';
 import { weekTiles } from '@/lib/training/week';
 import { isReady, loadGoals } from '@/lib/training/goals';
@@ -31,7 +35,7 @@ export default async function TodayPage() {
   const locationId = await todaysLocation(userId);
 
   // Everything in one parallel wave; the loaders are cached per request.
-  const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview] =
+  const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview, period] =
     await Promise.all([
       supabaseAdmin.from('profiles').select('username').eq('id', userId).maybeSingle(),
       supabaseAdmin.from('consents').select('health_screening_at').eq('user_id', userId).maybeSingle(),
@@ -44,6 +48,7 @@ export default async function TodayPage() {
       loadPartnership(userId),
       unseenNudge(userId),
       planWorkout(userId, t.planTexts, (ex) => localName(ex, locale), { locationId }),
+      loadPeriod(userId),
     ]);
 
   // New users go through onboarding first: questionnaire, goals, routine, opening check.
@@ -56,7 +61,7 @@ export default async function TodayPage() {
 
   // ── Week strip and streak ───────────────────────────────────────────────
   const finished  = toFinished(history);
-  const summary   = weeklySummary(finished, buildSeries(finished), plan.days.length, now);
+  const summary   = weeklySummary(finished, buildSeries(finished), plan.days.length, now, period.frozen);
   const sunday    = weekStart(now).getTime();
   const doneDays  = history.filter((w) => Date.parse(w.finishedAt) >= sunday).map((w) => new Date(w.finishedAt).getDay() as Weekday);
   const tiles     = weekTiles(plan.days, doneDays, today);
@@ -67,6 +72,10 @@ export default async function TodayPage() {
   const weekMet   = planned > 0 && doneCount >= planned;
   // The week that would be saved next: the streak so far plus this one.
   const nextWeekN = weekMet ? summary.streak : summary.streak + 1;
+
+  // ── Period and pause ────────────────────────────────────────────────────
+  const pause = period.active ? pauseOn(period.pauses.filter((p) => p.periodId === period.active!.id), isoDate(now)) : null;
+  const pausedUntil = pause ? dayOf(pause.endsOn).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB', { day: 'numeric', month: 'long' }) : null;
 
   // ── Today's workout preview ─────────────────────────────────────────────
   const nextDay = plan.days.find((d) => d > today) ?? plan.days[0];
@@ -84,6 +93,7 @@ export default async function TodayPage() {
 
   // ── Partner ─────────────────────────────────────────────────────────────
   const duo = partner?.status === 'active' ? await duoWeek(userId, partner.other.id) : null;
+  const incoming = partner ? null : await readInvite((await cookies()).get(INVITE_COOKIE)?.value);
 
   return (
     <AppShell active="today" nav={t.nav}>
@@ -135,6 +145,14 @@ export default async function TodayPage() {
           </div>
         )}
       </section>
+
+      <Link href="/period" className="mx-[18px] mt-1.5 flex h-9 items-center justify-between px-0.5 text-xs text-muted hover:text-soft">
+        <span>{period.active ? t.period.chip(period.active.state.week, period.active.weeks) : t.period.startChip}</span>
+        <ForwardIcon className="text-muted" />
+      </Link>
+      {pausedUntil && (
+        <p className="mx-[18px] mt-1 rounded-xl border border-line-2 bg-surface px-3.5 py-2.5 text-[13px] font-bold text-soft">{t.period.pausedNow(pausedUntil)}</p>
+      )}
 
       {/* ── Today's workout ───────────────────────────────────────── */}
       <section className="mx-[18px] mt-3 rounded-[20px] bg-paper p-[18px] text-ink">
@@ -247,6 +265,7 @@ export default async function TodayPage() {
           {duo && partner ? h.partnerRow(partner.other.username, duo.them.done, duo.them.planned, duo.streak)
             : partner && !partner.iInvited ? h.partnerPending(partner.other.username)
             : partner ? t.partner.pendingOut(partner.other.username)
+            : incoming ? t.partner2.incoming(incoming.inviterName)
             : h.partnerInvite}
         </span>
         <ForwardIcon className="text-muted" />

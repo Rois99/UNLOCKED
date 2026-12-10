@@ -10,6 +10,8 @@ import { sharedStreak, workoutsPerWeek } from '@/lib/social/streak';
 
 export { sharedStreak, workoutsPerWeek };
 import { parseLook, type AvatarLook } from '@/lib/avatar';
+import { loadPeriod } from '@/lib/training/period';
+import { isPausedOn, isoOf } from '@/lib/training/periodRules';
 
 export type Partnership = {
   id: string; status: 'pending' | 'active'; iInvited: boolean;
@@ -35,20 +37,33 @@ export const loadPartnership = cache(async (userId: string): Promise<Partnership
 });
 
 export type DuoWeek = {
-  me:    { done: number; planned: number };
-  them:  { done: number; planned: number };
+  me:    { done: number; planned: number; paused: boolean };
+  them:  { done: number; planned: number; paused: boolean; live: boolean };
   streak: number;
 };
 
+/**
+ * This week for both partners and the shared streak. A week in which either
+ * one paused is frozen. "Training now" shows only when the partner turned it
+ * on and is not in "training only" mode.
+ */
 export async function duoWeek(userId: string, otherId: string): Promise<DuoWeek> {
-  const [myHist, theirHist, myPlan, theirPlan] = await Promise.all([
+  const [myHist, theirHist, myPlan, theirPlan, myPeriod, theirPeriod, { data: privacy }, { data: open }] = await Promise.all([
     loadHistory(userId), loadHistory(otherId), loadWeekPlan(userId), loadWeekPlan(otherId),
+    loadPeriod(userId), loadPeriod(otherId),
+    supabaseAdmin.from('privacy_settings').select('training_only, show_live_to_friends').eq('user_id', otherId).maybeSingle(),
+    supabaseAdmin.from('workouts').select('id').eq('user_id', otherId).eq('status', 'in_progress').limit(1).maybeSingle(),
   ]);
   const mine = workoutsPerWeek(myHist, 60), theirs = workoutsPerWeek(theirHist, 60);
+  const frozen = new Set([...myPeriod.frozen, ...theirPeriod.frozen]);
+  const today = isoOf(new Date());
   return {
-    me:   { done: mine[0],   planned: myPlan.days.length },
-    them: { done: theirs[0], planned: theirPlan.days.length },
-    streak: sharedStreak(mine, theirs, myPlan.days.length, theirPlan.days.length),
+    me:   { done: mine[0],   planned: myPlan.days.length, paused: isPausedOn(myPeriod.pauses, today) },
+    them: {
+      done: theirs[0], planned: theirPlan.days.length, paused: isPausedOn(theirPeriod.pauses, today),
+      live: !!open && !!privacy?.show_live_to_friends && !privacy.training_only,
+    },
+    streak: sharedStreak(mine, theirs, myPlan.days.length, theirPlan.days.length, frozen),
   };
 }
 

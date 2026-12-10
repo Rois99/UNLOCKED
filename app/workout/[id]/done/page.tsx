@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import { bestSets, loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { loadPeriod } from '@/lib/training/period';
 import { buildSeries, weeklySummary } from '@/lib/progress';
 import { loadGoals } from '@/lib/training/goals';
 import { daysUntil, loadAttempts } from '@/lib/training/attempts';
@@ -33,7 +34,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
   const { locale, t } = await getI18n();
   const td = t.donePage, dn = t.done;
 
-  const [{ data }, history, plan, goals, attempts, partner, { data: consents }] = await Promise.all([
+  const [{ data }, history, plan, goals, attempts, partner, { data: consents }, period] = await Promise.all([
     supabaseAdmin
       .from('workout_exercises')
       .select('id, exercise_id, status, exercises(name, name_he), workout_sets(actual_value)')
@@ -45,6 +46,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
     loadAttempts(userId),
     loadPartnership(userId),
     supabaseAdmin.from('consents').select('improvement_consent_at, improvement_consent_revoked_at, improvement_asks').eq('user_id', userId).maybeSingle(),
+    loadPeriod(userId),
   ]);
   const consented = !!consents?.improvement_consent_at && !consents.improvement_consent_revoked_at;
   const askImprove = shouldAskImprovement(history.length, consents?.improvement_asks ?? 0, consented);
@@ -74,7 +76,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
   const attempt = goal ? attempts.find((a) => a.userGoalId === goal.id && a.status === 'scheduled') : undefined;
 
   const finished = toFinished(history);
-  const week = weeklySummary(finished, buildSeries(finished), plan.days.length);
+  const week = weeklySummary(finished, buildSeries(finished), plan.days.length, new Date(), period.frozen);
   const planned = plan.days.length;
   const leftThisWeek = Math.max(0, planned - week.thisWeek.workouts);
 
