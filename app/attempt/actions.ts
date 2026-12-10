@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isoDate } from '@/lib/training/history';
+import { nextAttemptAllowed } from '@/lib/training/rules';
 
 /** The goal with its measured exercise and target, only if it is the user's. */
 async function ownGoal(userId: string, goalId: string) {
@@ -30,6 +31,8 @@ export async function scheduleAttempt(goalId: string, formData: FormData) {
   const max = isoDate(new Date(Date.now() + 60 * 86_400_000));
   if (!DATE.test(date) || date < today || date > max) throw new Error('Invalid date');
   const goal = await ownGoal(userId, goalId);
+  const earliest = await earliestAttemptDate(userId, goal.exerciseId);
+  if (earliest && date < earliest) throw new Error('Too soon after the last attempt');
 
   const { data: open } = await supabaseAdmin
     .from('attempts').select('id').eq('user_goal_id', goal.id).eq('status', 'scheduled').maybeSingle();
@@ -42,6 +45,14 @@ export async function scheduleAttempt(goalId: string, formData: FormData) {
   }
   revalidatePath('/today');
   revalidatePath(`/attempt/${goalId}`);
+}
+
+/** At most one attempt per exercise every ATTEMPT_MIN_GAP_DAYS (framework load rules). */
+async function earliestAttemptDate(userId: string, exerciseId: string): Promise<string | null> {
+  const { data: last } = await supabaseAdmin
+    .from('attempts').select('scheduled_date').eq('user_id', userId).eq('exercise_id', exerciseId)
+    .in('status', ['passed', 'failed']).order('scheduled_date', { ascending: false }).limit(1).maybeSingle();
+  return nextAttemptAllowed(last?.scheduled_date ?? null);
 }
 
 export async function cancelAttempt(goalId: string) {

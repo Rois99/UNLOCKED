@@ -10,6 +10,12 @@
  */
 import { cache } from 'react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { loadHistory, loadWeekPlan } from '@/lib/training/history';
+import { daysUntil, loadAttempts } from '@/lib/training/attempts';
+import { weekStart } from '@/lib/progress';
+import {
+  LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, daysSince, goalsForToday, nextStage, plannedSets, restedMuscles, shortSets,
+} from '@/lib/training/rules';
 import type { BodyArea, Exercise, Feedback, ProgressionStage, UserGoal } from '@/types';
 
 export type FitContext = { equipment: string[] | null; frozen: BodyArea[] };
@@ -46,7 +52,11 @@ export const loadContent = cache(async () => {
   return { stages: (stages ?? []) as ProgressionStage[], exById };
 });
 
-type LastPerformance = { values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null };
+type LastPerformance = {
+  values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null;
+  /** How many of the most recent sessions in a row (up to 2) felt hard. */
+  hardInARow: number;
+};
 
 /**
  * Most recent finished performance of each exercise by this user (excluding
@@ -80,13 +90,23 @@ export async function lastPerformances(
     .filter((r) => r.workout_id !== excludeWorkoutId && r.workouts?.finished_at)
     .sort((a, b) => (b.workouts.finished_at! > a.workouts.finished_at! ? 1 : -1));   // newest first
 
+  const seen = new Map<string, number>();   // sessions looked at per exercise
+  const hard = (r: Row) => r.feedback === 'hard' || r.workouts.feedback === 'hard';
   for (const r of rows) {
-    if (result.has(r.exercise_id)) continue;
+    const n = seen.get(r.exercise_id) ?? 0;
+    if (n >= 2) continue;
     const values = [...r.workout_sets]
       .sort((a, b) => a.set_number - b.set_number)
       .map((s) => s.actual_value)
       .filter((v): v is number => v !== null);
-    if (values.length > 0) result.set(r.exercise_id, { values, feedback: r.feedback, workoutFeedback: r.workouts.feedback });
+    if (values.length === 0) continue;
+    seen.set(r.exercise_id, n + 1);
+    if (n === 0) {
+      result.set(r.exercise_id, { values, feedback: r.feedback, workoutFeedback: r.workouts.feedback, hardInARow: hard(r) ? 1 : 0 });
+    } else {
+      const last = result.get(r.exercise_id)!;
+      if (last.hardInARow === 1 && hard(r)) last.hardInARow = 2;
+    }
   }
   return result;
 }
@@ -107,55 +127,124 @@ export function pickStage(goal: Pick<UserGoal, 'goal_id' | 'current_stage'>, sta
 }
 
 export type PlanTexts = {
-  first:      string;
-  keep:       string;
-  easier:     (exercise: string) => string;
-  lowerStage: (exercise: string) => string;
+  first:       string;
+  keep:        string;
+  easier:      (exercise: string) => string;
+  lowerStage:  (exercise: string) => string;
+  rested:      (exercise: string) => string;
+  fewerSets:   (exercise: string) => string;
+  welcomeBack: string;
+  short:       string;
+  rotation:    (goals: string) => string;
 };
 
-export type PlannedRow = { exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number };
+export type PlannedRow = { exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number; sets: number };
+
+export type PlanOptions = {
+  /** The short version: fewer exercises, one set less each. */
+  short?: boolean;
+  /** Train at this place instead of the default one. */
+  locationId?: string | null;
+};
 
 /**
- * What today's workout would be, without saving anything: every active goal
- * gets its stage exercise; the planned value per set builds on the last
- * performance (+1 when it felt easy), clamped to the stage range. Today shows
- * this as a preview; createWorkout saves the same plan.
+ * What today's workout would be, without saving anything. Today shows this
+ * as a preview; createWorkout saves the same plan.
+ *
+ *  1. Which goals: the primary goal in most workouts, the others spread over
+ *     the week by the "goal frequency" sheet (rules.goalsForToday).
+ *  2. Goals whose muscles rest before an attempt day are left out.
+ *  3. Each goal gets its stage exercise; the planned value per set builds on
+ *     the last performance (+1 when it felt easy), clamped to the stage
+ *     range, with one set less after two hard sessions in a row.
+ *  4. After a long break everything starts at the bottom of the stage range.
  */
-export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string) {
-  const [{ data: goals }, content, fit, { count: prior }] = await Promise.all([
+export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {}) {
+  const [{ data: goals }, content, fit, history, week, attempts] = await Promise.all([
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null).order('priority'),
     loadContent(),
-    loadFitContext(userId),
-    supabaseAdmin.from('workouts').select('id', { count: 'exact', head: true }).eq('user_id', userId).in('status', ['completed', 'partial']),
+    loadFitContext(userId, opts.locationId),
+    loadHistory(userId),
+    loadWeekPlan(userId),
+    loadAttempts(userId),
   ]);
+  const active = (goals ?? []) as UserGoal[];
+  const now = new Date();
+
+  // 1. Goals for today.
+  const since = weekStart(now).getTime();
+  const doneThisWeek = new Map<string, number>();
+  let workoutsThisWeek = 0;
+  for (const w of history) {
+    if (Date.parse(w.finishedAt) < since) continue;
+    workoutsThisWeek++;
+    const trained = new Set(w.exercises.map((e) => content.exById.get(e.exerciseId)?.goal_id).filter(Boolean) as string[]);
+    for (const g of trained) doneThisWeek.set(g, (doneThisWeek.get(g) ?? 0) + 1);
+  }
+  const planned = week.days.length;
+  const todayKeys = new Set(goalsForToday(
+    active.map((g) => ({ key: g.goal_id, priority: g.priority })), planned, doneThisWeek, planned - workoutsThisWeek,
+  ));
+
+  // 2. Muscles resting before an attempt day.
+  const rest = restedMuscles(attempts
+    .filter((a) => a.status === 'scheduled')
+    .map((a) => {
+      const ex = content.exById.get(a.exerciseId);
+      return { daysAway: daysUntil(a.scheduledDate, now), primary: ex?.primary_muscle ?? '', secondary: ex?.secondary_muscles ?? [] };
+    }));
+
+  // 3. Stage exercise per goal; resting ones are dropped with a note.
+  const allPicks = active.flatMap((goal) => {
+    const pick = pickStage(goal, content.stages, content.exById, fit.ctx);
+    return pick ? [{ goal, ...pick, resting: rest.has(pick.exercise.primary_muscle) }] : [];
+  });
+  let picks = allPicks.filter((p) => todayKeys.has(p.goal.goal_id) && !p.resting);
+  // When the rotation leaves nothing to train (all of today's goals rest), train what can be trained.
+  if (picks.length === 0) picks = allPicks.filter((p) => !p.resting);
 
   const notes: string[] = [];
-  const rows: PlannedRow[] = [];
-
-  const picks = ((goals ?? []) as UserGoal[]).map((goal) => ({ goal, pick: pickStage(goal, content.stages, content.exById, fit.ctx) }));
-  const lasts = await lastPerformances(userId, picks.flatMap((p) => (p.pick ? [p.pick.exercise.id] : [])));
-
-  for (const { goal, pick } of picks) {
-    if (!pick) continue;
-    const last = lasts.get(pick.exercise.id) ?? null;
-    let planned = last ? Math.max(...last.values) : pick.stage.target_min;
-    const feltEasy = last && (last.feedback === 'easy' || last.workoutFeedback === 'easy');
-    if (feltEasy) {
-      planned += 1;
-      notes.push(texts.easier(exName(pick.exercise)));
-    }
-    planned = Math.min(Math.max(planned, pick.stage.target_min), pick.stage.target_max);
-    if (pick.lowered) notes.push(texts.lowerStage(exName(pick.exercise)));
-    rows.push({ exercise: pick.exercise, goalId: goal.goal_id, stage: pick.stage, planned });
+  for (const p of allPicks) if (p.resting) notes.push(texts.rested(exName(p.exercise)));
+  const trainable = allPicks.filter((p) => !p.resting).length;
+  if (picks.length > 0 && picks.length < trainable) {
+    notes.push(texts.rotation(picks.map((p) => exName(p.exercise)).join(', ')));
   }
 
-  const explanation = notes.length > 0 ? notes.join(' ') : ((prior ?? 0) > 0 ? texts.keep : texts.first);
+  const lasts = await lastPerformances(userId, picks.map((p) => p.exercise.id));
+  const lastFinished = history.length > 0 ? history[history.length - 1].finishedAt : null;
+  const longBreak = (daysSince(lastFinished, now) ?? 0) >= LONG_BREAK_DAYS;
+  if (longBreak) notes.push(texts.welcomeBack);
+
+  let rows: PlannedRow[] = picks.map((pick) => {
+    const last = longBreak ? null : lasts.get(pick.exercise.id) ?? null;
+    let value = last ? Math.max(...last.values) : pick.stage.target_min;
+    const feltEasy = last && (last.feedback === 'easy' || last.workoutFeedback === 'easy');
+    if (feltEasy) {
+      value += 1;
+      notes.push(texts.easier(exName(pick.exercise)));
+    }
+    value = Math.min(Math.max(value, pick.stage.target_min), pick.stage.target_max);
+    let sets = plannedSets(pick.stage.sets, last?.hardInARow ?? 0);
+    if (sets < pick.stage.sets) notes.push(texts.fewerSets(exName(pick.exercise)));
+    if (longBreak) sets = shortSets(sets);
+    if (pick.lowered) notes.push(texts.lowerStage(exName(pick.exercise)));
+    return { exercise: pick.exercise, goalId: pick.goal.goal_id, stage: pick.stage, planned: value, sets };
+  });
+
+  if (opts.short) {
+    rows = rows.slice(0, SHORT_MAX_EXERCISES).map((r) => ({ ...r, sets: shortSets(r.sets) }));
+    notes.unshift(texts.short);
+  }
+
+  const explanation = notes.length > 0 ? notes.join(' ') : (history.length > 0 ? texts.keep : texts.first);
   return { rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen };
 }
 
 /** Creates today's workout for the user (status in_progress) and returns its id. */
-export async function createWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string): Promise<string> {
-  const { rows, explanation, locationId } = await planWorkout(userId, texts, exName);
+export async function createWorkout(
+  userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {},
+): Promise<string> {
+  const { rows, explanation, locationId } = await planWorkout(userId, texts, exName, opts);
 
   const today = new Date().toISOString().slice(0, 10);
   const { data: workout, error } = await supabaseAdmin
@@ -169,7 +258,7 @@ export async function createWorkout(userId: string, texts: PlanTexts, exName: (e
   if (error || !workout) throw new Error(error?.message ?? 'Could not create workout');
 
   // Exercises in parallel: one round trip instead of one per exercise.
-  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, r.stage, r.planned)));
+  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, { ...r.stage, sets: r.sets }, r.planned)));
   return workout.id as string;
 }
 
@@ -199,36 +288,42 @@ export async function insertExercise(
  * After a finished workout: move each goal up a stage when every set hit the
  * stage maximum in this and the previous session, and down a stage when sets
  * fell below the minimum in both. Only exercises at the goal's current stage count.
+ *
+ * Swapping the current stage's exercise away as "too hard" also lowers the
+ * goal one stage, so the next workout starts from what the user can do. It is
+ * the only swap reason that lowers difficulty ("no equipment" and
+ * "uncomfortable" never do), and the exercise must not have been done.
  */
 export async function applyProgression(userId: string, workoutId: string) {
   const [{ data: exercises }, { data: goals }, content] = await Promise.all([
-    supabaseAdmin.from('workout_exercises').select('*, workout_sets(actual_value)').eq('workout_id', workoutId).eq('status', 'done'),
+    supabaseAdmin.from('workout_exercises').select('*, workout_sets(actual_value)').eq('workout_id', workoutId).in('status', ['done', 'swapped']),
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null),
     loadContent(),
   ]);
 
-  const prevs = await lastPerformances(userId, (exercises ?? []).map((we) => we.exercise_id), workoutId);
+  const done = (exercises ?? []).filter((we) => we.status === 'done');
+  const prevs = await lastPerformances(userId, done.map((we) => we.exercise_id), workoutId);
+  const changes = new Map<string, number>();   // user_goals.id → new stage
 
   for (const we of exercises ?? []) {
     const goal = (goals ?? []).find((g) => g.goal_id === we.goal_id) as UserGoal | undefined;
-    if (!goal) continue;
+    if (!goal || changes.has(goal.id)) continue;
     const stage = content.stages.find((s) => s.goal_id === goal.goal_id && s.exercise_id === we.exercise_id);
     if (!stage || stage.stage !== goal.current_stage) continue;
 
+    if (we.status === 'swapped') {
+      if (we.swap_reason === 'too_hard' && goal.current_stage > 1) changes.set(goal.id, goal.current_stage - 1);
+      continue;
+    }
+
     const values = (we.workout_sets as { actual_value: number | null }[]).map((s) => s.actual_value ?? 0);
     const prev   = prevs.get(we.exercise_id) ?? null;
-    const allMax = (v: number[]) => v.length > 0 && v.every((x) => x >= stage.target_max);
-    const below  = (v: number[]) => v.some((x) => x < stage.target_min);
-
-    let next = goal.current_stage;
-    const hasNext = content.stages.some((s) => s.goal_id === goal.goal_id && s.stage === goal.current_stage + 1);
-    if (allMax(values) && prev && allMax(prev.values) && hasNext) next += 1;
-    else if (below(values) && prev && below(prev.values) && goal.current_stage > 1) next -= 1;
-
-    if (next !== goal.current_stage) {
-      await supabaseAdmin.from('user_goals').update({ current_stage: next }).eq('id', goal.id);
-    }
+    const next = nextStage(goal.current_stage, values, prev?.values ?? null, stage,
+      content.stages.some((s) => s.goal_id === goal.goal_id && s.stage === goal.current_stage + 1));
+    if (next !== goal.current_stage) changes.set(goal.id, next);
   }
+
+  await Promise.all([...changes].map(([id, stage]) => supabaseAdmin.from('user_goals').update({ current_stage: stage }).eq('id', id)));
 }
 
 /** Workouts left open for more than 3 hours are saved as partial. */

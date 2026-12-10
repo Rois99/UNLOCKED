@@ -1,0 +1,128 @@
+/**
+ * Pure planning rules from the training framework (content/UNLOCKED_training_framework.xlsx).
+ * No database access, so every rule here is unit-tested.
+ *
+ *  - "תדירות יעדים": how many workouts a week each goal gets, by priority.
+ *  - "כללי עומס": rest before an attempt day, minimum gap between attempts.
+ *  - "התאמה לפי משוב": one set less after two hard sessions in a row.
+ */
+
+/** pr_attempt_rest_days: days without work on the attempt's muscles before it. */
+export const ATTEMPT_REST_DAYS = 3;
+/** pr_attempt_min_gap: days between two attempts at the same exercise. */
+export const ATTEMPT_MIN_GAP_DAYS = 14;
+/** Days without a finished workout after which the plan eases back in. */
+export const LONG_BREAK_DAYS = 21;
+
+/**
+ * Workouts per week for the goal in each priority slot (index 0 = primary).
+ * 2–4 days come straight from the sheet; the other rows extend it the same
+ * way (the primary goal in every workout, the rest spread out).
+ */
+const FREQUENCY: Record<number, [number, number, number, number]> = {
+  1: [1, 1, 1, 1],   // one workout a week: every goal gets it
+  2: [2, 1, 1, 1],
+  3: [3, 2, 2, 1],
+  4: [4, 3, 2, 2],
+  5: [5, 3, 3, 2],
+  6: [6, 4, 3, 3],
+  7: [7, 4, 4, 3],
+};
+
+export function goalFrequency(daysPerWeek: number, priority: number): number {
+  const days = Math.min(7, Math.max(1, Math.round(daysPerWeek)));
+  return FREQUENCY[days][Math.min(4, Math.max(1, priority)) - 1];
+}
+
+export type GoalSlot = { key: string; priority: number };
+
+/**
+ * Which goals today's workout trains.
+ *
+ * `doneThisWeek`: how many of this week's finished workouts already trained
+ * each goal. `remaining`: workouts left in the week's plan, today included.
+ *
+ * Each goal still owes (frequency − done) workouts. Those are laid out over
+ * the remaining workouts, primary goal first, each one going to the least
+ * loaded workouts so no day is overloaded; today is the first of them. An
+ * extra workout beyond the plan trains every goal.
+ */
+export function goalsForToday(
+  goals: GoalSlot[], daysPerWeek: number, doneThisWeek: Map<string, number>, remaining: number,
+): string[] {
+  const sorted = [...goals].sort((a, b) => a.priority - b.priority);
+  if (remaining <= 0 || daysPerWeek <= 0) return sorted.map((g) => g.key);
+
+  const load = new Array<number>(remaining).fill(0);
+  const today: string[] = [];
+  for (const g of sorted) {
+    const owed = Math.min(remaining, Math.max(0, goalFrequency(daysPerWeek, g.priority) - (doneThisWeek.get(g.key) ?? 0)));
+    // The `owed` least loaded workouts, earliest first on ties.
+    const slots = load.map((l, i) => [l, i] as const).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, owed).map(([, i]) => i);
+    for (const i of slots) load[i]++;
+    if (slots.includes(0)) today.push(g.key);
+  }
+  // Never an empty workout: fall back to the primary goal.
+  return today.length > 0 ? today : sorted.slice(0, 1).map((g) => g.key);
+}
+
+/** Sets for the next session: one less after two hard sessions in a row (never below one). */
+export function plannedSets(stageSets: number, hardInARow: number): number {
+  return hardInARow >= 2 ? Math.max(1, stageSets - 1) : stageSets;
+}
+
+/** The short version of a workout: one set less per exercise and at most two exercises. */
+export const SHORT_MAX_EXERCISES = 2;
+export function shortSets(sets: number): number {
+  return Math.max(1, sets - 1);
+}
+
+/**
+ * Muscles to rest today because an attempt day is coming: the attempt
+ * exercise's primary and secondary muscles, from ATTEMPT_REST_DAYS before
+ * the attempt up to the day itself.
+ */
+export function restedMuscles(
+  attempts: { daysAway: number; primary: string; secondary: string[] }[],
+): Set<string> {
+  const rest = new Set<string>();
+  for (const a of attempts) {
+    if (a.daysAway < 0 || a.daysAway > ATTEMPT_REST_DAYS) continue;
+    rest.add(a.primary);
+    for (const m of a.secondary) rest.add(m);
+  }
+  return rest;
+}
+
+/** Earliest date an exercise can be attempted again, given its last finished attempt. */
+export function nextAttemptAllowed(lastAttemptDate: string | null): string | null {
+  if (!lastAttemptDate) return null;
+  const [y, m, d] = lastAttemptDate.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + ATTEMPT_MIN_GAP_DAYS));
+  return next.toISOString().slice(0, 10);
+}
+
+/** Whole days since the last finished workout (null when there is none). */
+export function daysSince(lastFinishedAt: string | null, now = new Date()): number | null {
+  if (!lastFinishedAt) return null;
+  return Math.floor((now.getTime() - Date.parse(lastFinishedAt)) / 86_400_000);
+}
+
+/** The stage rule on its own (pure): two sessions at the top → up, two below the bottom → down. */
+export function nextStage(
+  current: number, values: number[], prev: number[] | null,
+  stage: { target_min: number; target_max: number }, hasNext: boolean,
+): number {
+  const allMax = (v: number[]) => v.length > 0 && v.every((x) => x >= stage.target_max);
+  const below  = (v: number[]) => v.some((x) => x < stage.target_min);
+  if (allMax(values) && prev && allMax(prev) && hasNext) return current + 1;
+  if (below(values) && prev && below(prev) && current > 1) return current - 1;
+  return current;
+}
+
+/** Today's-place cookie value: "<location id>|<YYYY-MM-DD>"; only valid on that day. */
+export function parseLocationCookie(value: string | undefined, today: string): string | null {
+  if (!value) return null;
+  const [id, day] = value.split('|');
+  return id && day === today ? id : null;
+}

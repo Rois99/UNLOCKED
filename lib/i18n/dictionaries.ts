@@ -4,6 +4,7 @@
  */
 
 import { screensEn, screensHe } from './screens';
+import { featuresEn, featuresHe } from './features';
 
 export const LOCALES = ['he', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -172,6 +173,11 @@ const en = {
     keep:       'Same plan as last time, building on it.',
     easier:     (ex: string) => `Added a rep in ${ex} because last time felt easy.`,
     lowerStage: (ex: string) => `${ex} uses an easier stage that fits your equipment or frozen areas.`,
+    rested:     (ex: string) => `${ex} rests today so you come fresh to your attempt day.`,
+    fewerSets:  (ex: string) => `One set less in ${ex}, because the last two sessions felt hard.`,
+    welcomeBack: 'Welcome back. After a long break we start a bit lighter and build up again.',
+    short:      'Short version: fewer exercises and one set less each.',
+    rotation:   (goals: string) => `Today focuses on ${goals}; your other goals get their turn later this week.`,
   },
 
   progressPage: {
@@ -275,6 +281,7 @@ const en = {
   },
 
   ...screensEn,
+  ...featuresEn,
 };
 
 export type Dictionary = typeof en;
@@ -443,6 +450,11 @@ const he: Dictionary = {
     keep:       'אותה תוכנית כמו בפעם הקודמת, ממשיכים לבנות.',
     easier:     (ex: string) => `הוספנו חזרה ב${ex}, כי בפעם הקודמת היה קל.`,
     lowerStage: (ex: string) => `${ex} בשלב קל יותר שמתאים לציוד או לאזורים המוקפאים.`,
+    rested:     (ex: string) => `${ex} נח היום, כדי שתגיע רענן ליום הניסיון.`,
+    fewerSets:  (ex: string) => `סט אחד פחות ב${ex}, כי שני האימונים האחרונים היו קשים.`,
+    welcomeBack: 'כיף שחזרת. אחרי הפסקה ארוכה מתחילים קצת יותר קל ובונים מחדש.',
+    short:      'גרסה קצרה: פחות תרגילים וסט אחד פחות בכל תרגיל.',
+    rotation:   (goals: string) => `היום מתמקדים ב${goals}. שאר היעדים יקבלו את התור שלהם בהמשך השבוע.`,
   },
 
   progressPage: {
@@ -546,6 +558,7 @@ const he: Dictionary = {
   },
 
   ...screensHe,
+  ...featuresHe,
 };
 
 export const dictionaries: Record<Locale, Dictionary> = { en, he };

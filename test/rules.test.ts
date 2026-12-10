@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import {
+  daysSince, goalFrequency, goalsForToday, nextAttemptAllowed, nextStage, parseLocationCookie, plannedSets,
+  restedMuscles, shortSets,
+} from '@/lib/training/rules';
+
+const goals = [
+  { key: 'pullups', priority: 1 }, { key: 'dips', priority: 2 },
+  { key: 'pushups', priority: 3 }, { key: 'squats', priority: 4 },
+];
+
+describe('goalFrequency', () => {
+  it('follows the framework sheet for 2–4 days', () => {
+    expect([1, 2, 3, 4].map((p) => goalFrequency(3, p))).toEqual([3, 2, 2, 1]);
+    expect([1, 2, 3, 4].map((p) => goalFrequency(4, p))).toEqual([4, 3, 2, 2]);
+    expect([1, 2, 3, 4].map((p) => goalFrequency(2, p))).toEqual([2, 1, 1, 1]);
+  });
+});
+
+describe('goalsForToday', () => {
+  it('spreads a 3-day week so every goal gets its share', () => {
+    const done = new Map<string, number>();
+    const total = new Map<string, number>();
+    for (let remaining = 3; remaining > 0; remaining--) {
+      const today = goalsForToday(goals, 3, done, remaining);
+      expect(today).toContain('pullups');            // primary in every workout
+      for (const k of today) {
+        done.set(k, (done.get(k) ?? 0) + 1);
+        total.set(k, (total.get(k) ?? 0) + 1);
+      }
+    }
+    expect(Object.fromEntries(total)).toEqual({ pullups: 3, dips: 2, pushups: 2, squats: 1 });
+  });
+
+  it('trains every goal in an extra workout beyond the plan', () => {
+    expect(goalsForToday(goals, 3, new Map([['pullups', 3]]), 0)).toEqual(['pullups', 'dips', 'pushups', 'squats']);
+  });
+
+  it('never returns an empty workout', () => {
+    const done = new Map(goals.map((g) => [g.key, 9]));
+    expect(goalsForToday(goals, 3, done, 1)).toEqual(['pullups']);
+  });
+});
+
+describe('feedback and short version', () => {
+  it('drops a set only after two hard sessions in a row', () => {
+    expect(plannedSets(4, 1)).toBe(4);
+    expect(plannedSets(4, 2)).toBe(3);
+    expect(plannedSets(1, 2)).toBe(1);
+  });
+  it('short version keeps at least one set', () => {
+    expect(shortSets(3)).toBe(2);
+    expect(shortSets(1)).toBe(1);
+  });
+});
+
+describe('nextStage', () => {
+  const stage = { target_min: 5, target_max: 8 };
+  it('moves up after two sessions at the top', () => {
+    expect(nextStage(2, [8, 8, 8], [8, 9, 8], stage, true)).toBe(3);
+    expect(nextStage(2, [8, 8, 8], [8, 9, 8], stage, false)).toBe(2);
+    expect(nextStage(2, [8, 8, 8], [7, 8, 8], stage, true)).toBe(2);
+  });
+  it('moves down after two sessions below the bottom', () => {
+    expect(nextStage(2, [4, 5, 5], [3, 5, 6], stage, true)).toBe(1);
+    expect(nextStage(1, [4, 5, 5], [3, 5, 6], stage, true)).toBe(1);
+  });
+});
+
+describe('attempt rules', () => {
+  it('rests the attempt muscles from three days before', () => {
+    const rest = restedMuscles([
+      { daysAway: 2, primary: 'lats', secondary: ['biceps'] },
+      { daysAway: 5, primary: 'chest', secondary: [] },
+    ]);
+    expect([...rest].sort()).toEqual(['biceps', 'lats']);
+  });
+  it('allows the next attempt two weeks after the last one', () => {
+    expect(nextAttemptAllowed('2026-12-25')).toBe('2027-01-08');
+    expect(nextAttemptAllowed(null)).toBeNull();
+  });
+});
+
+describe('helpers', () => {
+  it('counts whole days since the last workout', () => {
+    expect(daysSince('2026-11-01T10:00:00Z', new Date('2026-11-23T11:00:00Z'))).toBe(22);
+    expect(daysSince(null)).toBeNull();
+  });
+  it('reads the place cookie only on its own day', () => {
+    expect(parseLocationCookie('abc|2026-12-10', '2026-12-10')).toBe('abc');
+    expect(parseLocationCookie('abc|2026-12-09', '2026-12-10')).toBeNull();
+    expect(parseLocationCookie(undefined, '2026-12-10')).toBeNull();
+  });
+});

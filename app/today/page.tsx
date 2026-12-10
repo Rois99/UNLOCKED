@@ -16,6 +16,8 @@ import { duoWeek, loadPartnership, unseenNudge } from '@/lib/social/partner';
 import { dayPart } from '@/lib/time';
 import type { Weekday } from '@/types';
 import { startWorkout } from '@/app/workout/actions';
+import { loadPlaces, todaysLocation } from '@/lib/training/location';
+import { pickPlace } from './actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -26,21 +28,22 @@ export default async function TodayPage() {
   const h = t.home;
 
   await closeStaleWorkouts(userId);
+  const locationId = await todaysLocation(userId);
 
   // Everything in one parallel wave; the loaders are cached per request.
-  const [{ data: profile }, { data: consents }, { data: openWorkout }, { data: location }, goals, history, plan, attempts, partner, nudge, preview] =
+  const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview] =
     await Promise.all([
       supabaseAdmin.from('profiles').select('username').eq('id', userId).maybeSingle(),
       supabaseAdmin.from('consents').select('health_screening_at').eq('user_id', userId).maybeSingle(),
       supabaseAdmin.from('workouts').select('id').eq('user_id', userId).eq('status', 'in_progress').limit(1).maybeSingle(),
-      supabaseAdmin.from('training_locations').select('name, equipment').eq('user_id', userId).eq('is_default', true).maybeSingle(),
+      loadPlaces(userId),
       loadGoals(userId, locale),
       loadHistory(userId),
       loadWeekPlan(userId),
       loadAttempts(userId),
       loadPartnership(userId),
       unseenNudge(userId),
-      planWorkout(userId, t.planTexts, (ex) => localName(ex, locale)),
+      planWorkout(userId, t.planTexts, (ex) => localName(ex, locale), { locationId }),
     ]);
 
   // New users go through onboarding first: questionnaire, goals, routine, opening check.
@@ -71,8 +74,8 @@ export default async function TodayPage() {
     ? h.todaysWorkout(plan.minutes)
     : nextDay !== undefined ? h.nextWorkout(t.weekdays[nextDay], plan.minutes) : h.extraWorkout(plan.minutes);
   const title = preview.rows.map((r) => localName(r.exercise, locale)).join(', ');
-  const equipment = (location?.equipment as string[] | undefined)?.[0];
-  const place = [location?.name, equipment ? t.equipment[equipment] ?? equipment : null].filter(Boolean).join(' · ');
+  const location = places.find((p) => p.id === locationId) ?? places.find((p) => p.isDefault) ?? places[0];
+  const place = location?.name ?? '';
 
   // ── Attempt day ─────────────────────────────────────────────────────────
   const open = attempts.find((a) => a.status === 'scheduled');
@@ -164,6 +167,22 @@ export default async function TodayPage() {
             {openWorkout ? h.resume : doneToday ? h.extra : h.start}
           </button>
         </form>
+        {!openWorkout && !doneToday && preview.rows.length > 1 && (
+          <form action={startWorkout} className="mt-1.5">
+            <input type="hidden" name="short" value="1" />
+            <button type="submit" className="h-11 w-full rounded-xl text-sm font-bold text-dim hover:bg-paper-2">{t.today2.short}</button>
+          </form>
+        )}
+        {!openWorkout && places.length > 1 && (
+          <form action={pickPlace} className="mt-1.5 flex items-center gap-2 border-t border-dim/20 pt-2.5">
+            <label htmlFor="place" className="text-xs text-dim">{t.today2.place}</label>
+            <select id="place" name="place" defaultValue={location?.id}
+              className="h-10 min-w-0 flex-1 rounded-lg border border-dim/30 bg-paper-2 px-2 text-sm font-bold text-ink">
+              {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            <button className="h-10 rounded-lg px-3 text-[13px] font-bold text-ember-ink hover:bg-paper-2">{t.today2.change}</button>
+          </form>
+        )}
       </section>
 
       {/* ── Goals ─────────────────────────────────────────────────── */}

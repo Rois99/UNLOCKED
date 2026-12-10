@@ -9,6 +9,7 @@ import { localName } from '@/lib/i18n/dictionaries';
 import {
   applyProgression, closeStaleWorkouts, createWorkout, fits, insertExercise, loadContent, loadFitContext,
 } from '@/lib/training/plan';
+import { todaysLocation } from '@/lib/training/location';
 import type { BodyArea, EndReason, Feedback, SwapReason } from '@/types';
 
 const AREAS: BodyArea[]       = ['shoulder', 'elbow', 'wrist', 'lower_back', 'hip', 'knee', 'ankle', 'neck'];
@@ -32,7 +33,7 @@ async function ownWorkout(userId: string, workoutId: string) {
 async function ownExercise(userId: string, weId: string) {
   const { data } = await supabaseAdmin
     .from('workout_exercises')
-    .select('*, workouts!inner(user_id, status)')
+    .select('*, workouts!inner(user_id, status, location_id)')
     .eq('id', weId)
     .eq('workouts.user_id', userId)
     .maybeSingle();
@@ -40,8 +41,8 @@ async function ownExercise(userId: string, weId: string) {
   return data;
 }
 
-/** Opens today's workout, or the one already in progress. */
-export async function startWorkout() {
+/** Opens today's workout, or the one already in progress. `short` starts the short version. */
+export async function startWorkout(formData?: FormData) {
   const user = await requireUser();
   await closeStaleWorkouts(user.id);
 
@@ -54,7 +55,8 @@ export async function startWorkout() {
   await supabaseAdmin.from('partner_nudges').update({ seen_at: new Date().toISOString() }).eq('to_id', user.id).is('seen_at', null);
 
   const { locale, t } = await getI18n();
-  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale));
+  const short = formData?.get('short') === '1';
+  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), { short, locationId: await todaysLocation(user.id) });
   redirect(`/workout/${id}`);
 }
 
@@ -98,7 +100,7 @@ export async function swapExercise(weId: string, reason: SwapReason, newExercise
 
   const [{ stages, exById }, fit, { data: goal }] = await Promise.all([
     loadContent(),
-    loadFitContext(user.id),
+    loadFitContext(user.id, (we.workouts as { location_id: string | null }).location_id),
     supabaseAdmin.from('user_goals').select('current_stage').eq('user_id', user.id).eq('goal_id', we.goal_id).is('archived_at', null).maybeSingle(),
   ]);
   const target = stages.find((s) => s.goal_id === we.goal_id && s.exercise_id === newExerciseId);

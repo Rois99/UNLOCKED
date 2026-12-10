@@ -8,6 +8,7 @@ import { loadGoals, isReady } from '@/lib/training/goals';
 import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { isoDate, loadWeekPlan } from '@/lib/training/history';
 import { loadContent } from '@/lib/training/plan';
+import { nextAttemptAllowed } from '@/lib/training/rules';
 import { cancelAttempt, logAttempt, scheduleAttempt } from '../actions';
 
 export const dynamic  = 'force-dynamic';
@@ -31,13 +32,20 @@ export default async function AttemptPage({ params }: { params: Promise<{ goalId
   const days = open ? daysUntil(open.scheduledDate, now) : null;
   const isToday = days !== null && days <= 0;
 
-  // Suggest the next training day at least a week away: time to taper.
+  // One attempt per exercise every two weeks: the last finished one sets the earliest day.
+  const lastDone = attempts.find((x) => x.exerciseId === goal.exerciseId && (x.status === 'passed' || x.status === 'failed'));
+  const earliestIso = nextAttemptAllowed(lastDone?.scheduledDate ?? null);
+  const earliest = earliestIso && earliestIso > isoDate(now) ? new Date(`${earliestIso}T12:00:00`) : null;
+  const minDate = earliest ?? now;
+
+  // Suggest the next training day at least a week away (time to taper), and not before the earliest day.
   const suggest = (() => {
-    for (let k = 7; k < 21; k++) {
-      const d = new Date(now.getTime() + k * 86_400_000);
+    const from = Math.max(now.getTime() + 7 * 86_400_000, minDate.getTime());
+    for (let k = 0; k < 14; k++) {
+      const d = new Date(from + k * 86_400_000);
       if (plan.days.length === 0 || plan.days.includes(d.getDay() as never)) return d;
     }
-    return new Date(now.getTime() + 7 * 86_400_000);
+    return new Date(from);
   })();
   const dayName = (d: Date) => t.weekdays[d.getDay()];
   const fmt = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale === 'he' ? 'he-IL' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'numeric' });
@@ -65,6 +73,9 @@ export default async function AttemptPage({ params }: { params: Promise<{ goalId
           <div className="mt-1.5 text-sm text-gold-pale">
             {goal.kind === 'trophy' && goal.skillName ? a.promise(goal.skillName) : a.promisePersonal}
           </div>
+          {!open && earliest && (
+            <div className="mt-3 rounded-xl bg-ink/40 px-3 py-2 text-xs leading-normal text-gold-soft">{t.attempt2.gap(fmt(isoDate(earliest)))}</div>
+          )}
           {!open && !isReady(goal) && (
             <div className="mt-3 rounded-xl bg-ink/40 px-3 py-2 text-xs leading-normal text-gold-soft">{a.notReady(goal.best ?? 0, goal.target)}</div>
           )}
@@ -142,7 +153,7 @@ export default async function AttemptPage({ params }: { params: Promise<{ goalId
               <Reveal label={open ? a.reschedule : a.otherDay}
                 buttonClass="h-14 w-[120px] rounded-2xl border border-gold-line text-sm font-bold text-gold">
                 <form action={schedule} className="flex gap-2 rounded-2xl border border-gold-line bg-gold-bg p-2.5">
-                  <input type="date" name="date" required min={isoDate(now)} max={isoDate(new Date(now.getTime() + 60 * 86_400_000))}
+                  <input type="date" name="date" required min={isoDate(minDate)} max={isoDate(new Date(now.getTime() + 60 * 86_400_000))}
                     defaultValue={open?.scheduledDate ?? isoDate(suggest)} aria-label={a.pickDate}
                     className="h-12 min-w-0 flex-1 rounded-xl border border-gold-line bg-ink px-3 text-paper [color-scheme:dark]" />
                   <button type="submit" className="h-12 rounded-xl bg-gold px-4 text-sm font-black text-gold-ink">{a.setDate}</button>
