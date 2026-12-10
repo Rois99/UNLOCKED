@@ -9,8 +9,9 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import { closeStaleWorkouts, planWorkout } from '@/lib/training/plan';
-import { isoDate, loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { isoDate, loadHistory, loadPlannedWeeks, loadWeekPlan, toFinished } from '@/lib/training/history';
 import { dayOf, pauseOn } from '@/lib/training/periodRules';
+import { weekBalance } from '@/lib/training/rules';
 import { loadPeriod } from '@/lib/training/period';
 import { buildSeries, weeklySummary, weekStart } from '@/lib/progress';
 import { weekTiles } from '@/lib/training/week';
@@ -35,7 +36,7 @@ export default async function TodayPage() {
   const locationId = await todaysLocation(userId);
 
   // Everything in one parallel wave; the loaders are cached per request.
-  const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview, period] =
+  const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview, period, plannedWeeks] =
     await Promise.all([
       supabaseAdmin.from('profiles').select('username').eq('id', userId).maybeSingle(),
       supabaseAdmin.from('consents').select('health_screening_at').eq('user_id', userId).maybeSingle(),
@@ -49,6 +50,7 @@ export default async function TodayPage() {
       unseenNudge(userId),
       planWorkout(userId, t.planTexts, (ex) => localName(ex, locale), { locationId }),
       loadPeriod(userId),
+      loadPlannedWeeks(userId),
     ]);
 
   // New users go through onboarding first: questionnaire, goals, routine, opening check.
@@ -61,7 +63,7 @@ export default async function TodayPage() {
 
   // ── Week strip and streak ───────────────────────────────────────────────
   const finished  = toFinished(history);
-  const summary   = weeklySummary(finished, buildSeries(finished), plan.days.length, now, period.frozen);
+  const summary   = weeklySummary(finished, buildSeries(finished), plannedWeeks, now, period.frozen);
   const sunday    = weekStart(now).getTime();
   const doneDays  = history.filter((w) => Date.parse(w.finishedAt) >= sunday).map((w) => new Date(w.finishedAt).getDay() as Weekday);
   const tiles     = weekTiles(plan.days, doneDays, today);
@@ -72,6 +74,9 @@ export default async function TodayPage() {
   const weekMet   = planned > 0 && doneCount >= planned;
   // The week that would be saved next: the streak so far plus this one.
   const nextWeekN = weekMet ? summary.streak : summary.streak + 1;
+
+  const balance = weekBalance(planned, [...new Set(doneDays)], today, doneToday);
+  const weekShort = balance.short && planned > 1 ? balance : null;
 
   // ── Period and pause ────────────────────────────────────────────────────
   const pause = period.active ? pauseOn(period.pauses.filter((p) => p.periodId === period.active!.id), isoDate(now)) : null;
@@ -146,6 +151,12 @@ export default async function TodayPage() {
         )}
       </section>
 
+      {weekShort && (
+        <Link href="/week" className="mx-[18px] mt-2 block rounded-xl border border-ember-line bg-ember-bg px-3.5 py-2.5 text-[13px] hover:border-ember">
+          <b className="text-ember-2">{t.week.shortTitle(weekShort.owed, weekShort.daysLeft)}</b>
+          <span className="mt-0.5 block text-xs text-ember-soft">{t.week.shortBody}</span>
+        </Link>
+      )}
       <Link href="/period" className="mx-[18px] mt-1.5 flex h-9 items-center justify-between px-0.5 text-xs text-muted hover:text-soft">
         <span>{period.active ? t.period.chip(period.active.state.week, period.active.weeks) : t.period.startChip}</span>
         <ForwardIcon className="text-muted" />
@@ -190,6 +201,9 @@ export default async function TodayPage() {
             <input type="hidden" name="short" value="1" />
             <button type="submit" className="h-11 w-full rounded-xl text-sm font-bold text-dim hover:bg-paper-2">{t.today2.short}</button>
           </form>
+        )}
+        {!openWorkout && !doneToday && isTrainingDay && (
+          <Link href="/week" className="mt-1 flex h-10 items-center justify-center rounded-xl text-[13px] font-bold text-dim hover:bg-paper-2">{t.today2.move}</Link>
         )}
         {!openWorkout && places.length > 1 && (
           <form action={pickPlace} className="mt-1.5 flex items-center gap-2 border-t border-dim/20 pt-2.5">

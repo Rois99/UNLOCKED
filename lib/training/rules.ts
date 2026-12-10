@@ -136,3 +136,51 @@ export const MAX_IMPROVEMENT_ASKS = 3;
 export function shouldAskImprovement(finishedWorkouts: number, asks: number, consented: boolean): boolean {
   return !consented && asks < MAX_IMPROVEMENT_ASKS && finishedWorkouts >= 5 + 10 * asks;
 }
+
+// ── My week: moving a workout, back-to-back days, waiving ──────────────────
+
+type Day = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Whether two planned days follow each other (the 48h rest rule for the same muscles). */
+export function hasBackToBack(days: number[]): boolean {
+  const s = [...new Set(days)].sort((a, b) => a - b);
+  return s.some((d, i) => i > 0 && d - s[i - 1] === 1);
+}
+
+/**
+ * `count` days out of `candidates` (ascending), spread as evenly as possible
+ * so the same muscles get rest in between. Keeps every candidate when there
+ * are not more of them than needed.
+ */
+export function spreadDays(count: number, candidates: number[]): Day[] {
+  const c = [...new Set(candidates)].sort((a, b) => a - b) as Day[];
+  if (count >= c.length) return c;
+  if (count <= 0) return [];
+  if (count === 1) return [c[0]];
+  const step = (c.length - 1) / (count - 1);
+  return Array.from({ length: count }, (_, i) => c[Math.round(i * step)]);
+}
+
+/**
+ * This week's plan when today's workout moves to another day: today is
+ * dropped and `to` added. Past days stay as they were.
+ */
+export function moveDay(planned: number[], today: number, to: number): Day[] {
+  return [...new Set([...planned.filter((d) => d !== today), to])].sort((a, b) => a - b) as Day[];
+}
+
+/**
+ * A suggested arrangement for the rest of the week: the days already done,
+ * plus the workouts still owed spread over today … Saturday.
+ */
+export function suggestWeek(doneDays: number[], owed: number, today: number): Day[] {
+  const left = Array.from({ length: 7 - today }, (_, i) => today + i).filter((d) => !doneDays.includes(d));
+  return [...new Set([...doneDays, ...spreadDays(owed, left)])].sort((a, b) => a - b) as Day[];
+}
+
+/** Workouts still owed this week and days left to do them (today included unless already trained). */
+export function weekBalance(planned: number, doneDays: number[], today: number, doneToday: boolean) {
+  const owed = Math.max(0, planned - doneDays.length);
+  const daysLeft = 7 - today - (doneToday ? 1 : 0);
+  return { owed, daysLeft, short: owed > daysLeft };
+}

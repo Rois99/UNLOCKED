@@ -8,7 +8,7 @@ import { calcAge, calcLevel } from '@/lib/skillUtils';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import { parseLook } from '@/lib/avatar';
-import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { loadHistory, loadPlannedWeeks, toFinished } from '@/lib/training/history';
 import { loadPeriod } from '@/lib/training/period';
 import { buildSeries, weeklySummary } from '@/lib/progress';
 import { loadPartnership } from '@/lib/social/partner';
@@ -32,7 +32,7 @@ export default async function ProfilePage() {
   const { locale, t } = await getI18n();
   const tp = t.profilePage;
 
-  const [{ data }, history, plan, partner, period] = await Promise.all([
+  const [{ data }, history, plannedWeeks, partner, period] = await Promise.all([
     supabaseAdmin
       .from('profiles')
       .select(`id, username, height_m, weight_kg, dob, bio, location, is_coach, joined_at, instagram_handle, motivation_quote, avatar,
@@ -40,7 +40,7 @@ export default async function ProfilePage() {
       .eq('id', userId)
       .single(),
     loadHistory(userId),
-    loadWeekPlan(userId),
+    loadPlannedWeeks(userId),
     loadPartnership(userId),
     loadPeriod(userId),
   ]);
@@ -56,7 +56,7 @@ export default async function ProfilePage() {
   const xpInto   = totalXP % 1000;
   const age      = profile.dob ? calcAge(profile.dob) : null;
   const finished = toFinished(history);
-  const streak   = weeklySummary(finished, buildSeries(finished), plan.days.length, new Date(), period.frozen).streak;
+  const streak   = weeklySummary(finished, buildSeries(finished), plannedWeeks, new Date(), period.frozen).streak;
   const dateLocale = locale === 'he' ? 'he-IL' : 'en-GB';
   const look = parseLook(profile.avatar);
 

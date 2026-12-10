@@ -82,6 +82,29 @@ export const loadWeekPlan = cache(async (userId: string): Promise<{ days: Weekda
   return { days, minutes: (schedule?.session_minutes as number | undefined) ?? 45 };
 });
 
+/**
+ * Planned workouts per week offset (0 = this week … 103), so a one-week
+ * change (an override, a waived workout) only affects its own week's streak.
+ * Weeks without an override use the current schedule.
+ */
+export const loadPlannedWeeks = cache(async (userId: string): Promise<number[]> => {
+  const now = new Date();
+  const sunday = weekStart(now);
+  const oldest = new Date(sunday.getTime() - 103 * 7 * 86_400_000);
+  const [{ data: schedule }, { data: overrides }] = await Promise.all([
+    supabaseAdmin.from('user_schedules').select('training_days').eq('user_id', userId).maybeSingle(),
+    supabaseAdmin.from('schedule_overrides').select('week_start, training_days').eq('user_id', userId).gte('week_start', isoDate(oldest)),
+  ]);
+  const base = ((schedule?.training_days ?? []) as number[]).length;
+  const weeks = new Array<number>(104).fill(base);
+  for (const o of overrides ?? []) {
+    const [y, m, d] = (o.week_start as string).split('-').map(Number);
+    const k = Math.round((sunday.getTime() - new Date(y, m - 1, d).getTime()) / (7 * 86_400_000));
+    if (k >= 0 && k < 104) weeks[k] = (o.training_days as number[]).length;
+  }
+  return weeks;
+});
+
 /** YYYY-MM-DD of a date in server-local time. */
 export function isoDate(d: Date): string {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');

@@ -23,10 +23,12 @@ export function workoutsPerWeek(history: HistoryWorkout[], weeks: number, now = 
  * neither counts nor breaks the streak.
  */
 export function sharedStreak(
-  mine: number[], theirs: number[], myPlan: number, theirPlan: number, frozen: ReadonlySet<number> = new Set(),
+  mine: number[], theirs: number[], myPlan: number | readonly number[], theirPlan: number | readonly number[],
+  frozen: ReadonlySet<number> = new Set(),
 ): number {
-  if (myPlan === 0 || theirPlan === 0) return 0;
-  const met = (k: number) => (mine[k] ?? 0) >= myPlan && (theirs[k] ?? 0) >= theirPlan;
+  const at = (p: number | readonly number[], k: number) => (typeof p === 'number' ? p : p[k] ?? p[0] ?? 0);
+  if (at(myPlan, 0) === 0 || at(theirPlan, 0) === 0) return 0;
+  const met = (k: number) => at(myPlan, k) > 0 && at(theirPlan, k) > 0 && (mine[k] ?? 0) >= at(myPlan, k) && (theirs[k] ?? 0) >= at(theirPlan, k);
   let streak = met(0) && !frozen.has(0) ? 1 : 0;
   for (let k = 1; k < mine.length; k++) {
     if (frozen.has(k)) continue;

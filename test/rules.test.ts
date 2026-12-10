@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   daysSince, goalFrequency, goalsForToday, nextAttemptAllowed, nextStage, parseLocationCookie, plannedSets,
-  restedMuscles, shortSets, shouldAskImprovement,
+  restedMuscles, shortSets, shouldAskImprovement, hasBackToBack, spreadDays, moveDay, suggestWeek, weekBalance,
 } from '@/lib/training/rules';
 
 const goals = [
@@ -101,5 +101,27 @@ describe('shouldAskImprovement', () => {
     expect(shouldAskImprovement(15, 1, false)).toBe(true);
     expect(shouldAskImprovement(40, 3, false)).toBe(false);
     expect(shouldAskImprovement(5, 0, true)).toBe(false);
+  });
+});
+
+describe('my week', () => {
+  it('spots back-to-back days', () => {
+    expect(hasBackToBack([0, 2, 4])).toBe(false);
+    expect(hasBackToBack([0, 3, 4])).toBe(true);
+  });
+  it('spreads days evenly', () => {
+    expect(spreadDays(3, [0, 1, 2, 3, 4, 5, 6])).toEqual([0, 3, 6]);
+    expect(spreadDays(2, [4, 5, 6])).toEqual([4, 6]);
+    expect(spreadDays(4, [5, 6])).toEqual([5, 6]);
+  });
+  it('moves today to another day', () => {
+    expect(moveDay([0, 2, 4], 2, 3)).toEqual([0, 3, 4]);
+  });
+  it('suggests the rest of the week around what is done', () => {
+    expect(suggestWeek([0], 2, 2)).toEqual([0, 2, 6]);
+  });
+  it('knows when there are fewer days than workouts', () => {
+    expect(weekBalance(3, [0], 6, false)).toEqual({ owed: 2, daysLeft: 1, short: true });
+    expect(weekBalance(3, [0], 4, false).short).toBe(false);
   });
 });

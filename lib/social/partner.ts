@@ -5,7 +5,7 @@
  */
 import { cache } from 'react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { loadHistory, loadWeekPlan } from '@/lib/training/history';
+import { loadHistory, loadPlannedWeeks, loadWeekPlan } from '@/lib/training/history';
 import { sharedStreak, workoutsPerWeek } from '@/lib/social/streak';
 
 export { sharedStreak, workoutsPerWeek };
@@ -48,11 +48,12 @@ export type DuoWeek = {
  * on and is not in "training only" mode.
  */
 export async function duoWeek(userId: string, otherId: string): Promise<DuoWeek> {
-  const [myHist, theirHist, myPlan, theirPlan, myPeriod, theirPeriod, { data: privacy }, { data: open }] = await Promise.all([
+  const [myHist, theirHist, myPlan, theirPlan, myPeriod, theirPeriod, { data: privacy }, { data: open }, myWeeks, theirWeeks] = await Promise.all([
     loadHistory(userId), loadHistory(otherId), loadWeekPlan(userId), loadWeekPlan(otherId),
     loadPeriod(userId), loadPeriod(otherId),
     supabaseAdmin.from('privacy_settings').select('training_only, show_live_to_friends').eq('user_id', otherId).maybeSingle(),
     supabaseAdmin.from('workouts').select('id').eq('user_id', otherId).eq('status', 'in_progress').limit(1).maybeSingle(),
+    loadPlannedWeeks(userId), loadPlannedWeeks(otherId),
   ]);
   const mine = workoutsPerWeek(myHist, 60), theirs = workoutsPerWeek(theirHist, 60);
   const frozen = new Set([...myPeriod.frozen, ...theirPeriod.frozen]);
@@ -63,7 +64,7 @@ export async function duoWeek(userId: string, otherId: string): Promise<DuoWeek>
       done: theirs[0], planned: theirPlan.days.length, paused: isPausedOn(theirPeriod.pauses, today),
       live: !!open && !!privacy?.show_live_to_friends && !privacy.training_only,
     },
-    streak: sharedStreak(mine, theirs, myPlan.days.length, theirPlan.days.length, frozen),
+    streak: sharedStreak(mine, theirs, myWeeks, theirWeeks, frozen),
   };
 }
 
