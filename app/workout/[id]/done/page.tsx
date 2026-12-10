@@ -10,6 +10,8 @@ import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { loadPartnership } from '@/lib/social/partner';
 import { CheckIcon, FlameTallIcon } from '@/components/ui/icons';
 import FeedbackForm from './FeedbackForm';
+import { shouldAskImprovement } from '@/lib/training/rules';
+import { answerImprovementAsk } from '@/app/workout/actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -31,7 +33,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
   const { locale, t } = await getI18n();
   const td = t.donePage, dn = t.done;
 
-  const [{ data }, history, plan, goals, attempts, partner] = await Promise.all([
+  const [{ data }, history, plan, goals, attempts, partner, { data: consents }] = await Promise.all([
     supabaseAdmin
       .from('workout_exercises')
       .select('id, exercise_id, status, exercises(name, name_he), workout_sets(actual_value)')
@@ -42,7 +44,10 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
     loadGoals(userId, locale),
     loadAttempts(userId),
     loadPartnership(userId),
+    supabaseAdmin.from('consents').select('improvement_consent_at, improvement_consent_revoked_at, improvement_asks').eq('user_id', userId).maybeSingle(),
   ]);
+  const consented = !!consents?.improvement_consent_at && !consents.improvement_consent_revoked_at;
+  const askImprove = shouldAskImprovement(history.length, consents?.improvement_asks ?? 0, consented);
   const rows = ((data ?? []) as unknown as Row[]).filter((r) => r.status !== 'swapped');
   const done = rows.filter((r) => r.status === 'done');
   const minutes = workout.started_at && workout.finished_at
@@ -125,6 +130,21 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
           <Stat value={setCount} label={dn.sets} />
           <Stat value={prs.length} label={dn.prs} />
         </section>
+
+        {askImprove && (
+          <section className="mx-[18px] mt-3 rounded-2xl border border-line-2 bg-surface p-4">
+            <h2 className="text-sm font-extrabold">{t.improveAsk.title}</h2>
+            <p className="mt-1 text-xs leading-normal text-muted">{t.improveAsk.body}</p>
+            <div className="mt-3 flex gap-2">
+              <form action={answerImprovementAsk.bind(null, id, true)} className="flex-1">
+                <button className="h-11 w-full rounded-xl bg-paper text-sm font-extrabold text-ink">{t.improveAsk.yes}</button>
+              </form>
+              <form action={answerImprovementAsk.bind(null, id, false)} className="flex-1">
+                <button className="h-11 w-full rounded-xl border border-line-2 text-sm text-soft">{t.improveAsk.no}</button>
+              </form>
+            </div>
+          </section>
+        )}
 
         <FeedbackForm
           workoutId={id}

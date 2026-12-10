@@ -164,3 +164,16 @@ export async function saveFeedback(workoutId: string, feedback: Feedback, note: 
   await applyProgression(user.id, workoutId);
   redirect('/today');
 }
+
+/** Answer to the "help improve" ask on the Done screen. Either answer counts as one ask. */
+export async function answerImprovementAsk(workoutId: string, yes: boolean) {
+  const user = await requireUser();
+  const { data: c } = await supabaseAdmin.from('consents').select('improvement_asks').eq('user_id', user.id).maybeSingle();
+  const asks = Math.min(3, (c?.improvement_asks ?? 0) + 1);
+  const now = new Date().toISOString();
+  await supabaseAdmin.from('consents').upsert({
+    user_id: user.id, improvement_asks: asks,
+    ...(yes ? { improvement_consent_at: now, improvement_consent_revoked_at: null } : {}),
+  });
+  revalidatePath(`/workout/${workoutId}/done`);
+}

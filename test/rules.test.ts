@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   daysSince, goalFrequency, goalsForToday, nextAttemptAllowed, nextStage, parseLocationCookie, plannedSets,
-  restedMuscles, shortSets,
+  restedMuscles, shortSets, shouldAskImprovement,
 } from '@/lib/training/rules';
 
 const goals = [
@@ -90,5 +90,16 @@ describe('helpers', () => {
     expect(parseLocationCookie('abc|2026-12-10', '2026-12-10')).toBe('abc');
     expect(parseLocationCookie('abc|2026-12-09', '2026-12-10')).toBeNull();
     expect(parseLocationCookie(undefined, '2026-12-10')).toBeNull();
+  });
+});
+
+describe('shouldAskImprovement', () => {
+  it('asks after workout 5, then every 10, at most 3 times', () => {
+    expect(shouldAskImprovement(4, 0, false)).toBe(false);
+    expect(shouldAskImprovement(5, 0, false)).toBe(true);
+    expect(shouldAskImprovement(6, 1, false)).toBe(false);
+    expect(shouldAskImprovement(15, 1, false)).toBe(true);
+    expect(shouldAskImprovement(40, 3, false)).toBe(false);
+    expect(shouldAskImprovement(5, 0, true)).toBe(false);
   });
 });

@@ -126,3 +126,13 @@ export function parseLocationCookie(value: string | undefined, today: string): s
   const [id, day] = value.split('|');
   return id && day === today ? id : null;
 }
+
+/**
+ * The optional "help improve the system" consent is asked again after the
+ * 5th workout, then every 10 workouts, at most 3 times, and never once given
+ * (screen spec, onboarding consents).
+ */
+export const MAX_IMPROVEMENT_ASKS = 3;
+export function shouldAskImprovement(finishedWorkouts: number, asks: number, consented: boolean): boolean {
+  return !consented && asks < MAX_IMPROVEMENT_ASKS && finishedWorkouts >= 5 + 10 * asks;
+}
