@@ -57,7 +57,7 @@ export default function RadialSkillTree({
 
       {/* ── Layer 1: Center anchor dot ─────────────────────────────── */}
       <div
-        className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-500/50 shadow-[0_0_14px_rgba(34,211,238,0.9)]"
+        className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ember/50 shadow-[0_0_14px_rgba(34,211,238,0.9)]"
         style={{ left: center.x, top: center.y }}
       />
 

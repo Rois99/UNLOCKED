@@ -44,7 +44,7 @@ export default async function OnboardingPage() {
     .filter((g) => g.stages.length > 0);
 
   return (
-    <div className="min-h-screen bg-slate-950">
+    <div className="min-h-screen bg-ink">
       <main className="mx-auto max-w-xl px-5 pt-10 pb-16">
         <OnboardingFlow
           goals={options}

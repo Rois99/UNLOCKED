@@ -51,23 +51,23 @@ export default function RegisterForm({ initialLocale, t, languages }: Props) {
     else { setSent(true); setLoading(false); }
   };
 
-  const input = 'w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-500/60 focus:outline-none';
+  const input = 'w-full rounded-lg border border-line-2 bg-ink/60 px-3 py-2.5 text-sm text-paper placeholder:text-muted/70 focus:border-ember/60 focus:outline-none';
 
   return (
-    <div className="w-full max-w-sm space-y-6 rounded-2xl border border-slate-700/60 bg-slate-900/90 p-8">
-      <h1 className="text-center text-2xl font-black text-white" style={{ fontFamily: 'var(--font-condensed)' }}>{t.title}</h1>
+    <div className="w-full max-w-sm space-y-6 rounded-2xl border border-line-2/60 bg-surface p-8">
+      <h1 className="text-center text-2xl font-black text-paper">{t.title}</h1>
 
       {sent ? (
-        <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-300">{t.checkEmail}</p>
+        <p className="rounded-lg border border-gold/30 bg-gold/10 p-4 text-sm text-gold">{t.checkEmail}</p>
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-slate-400">{t.language}</span>
+            <span className="text-xs font-semibold text-muted">{t.language}</span>
             <div className="grid grid-cols-2 gap-2">
               {(['he', 'en'] as const).map((l) => (
                 <button key={l} type="button" onClick={() => chooseLanguage(l)}
                   className={`rounded-lg border py-2 text-sm font-semibold ${
-                    language === l ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300' : 'border-slate-700 text-slate-300'
+                    language === l ? 'border-ember/60 bg-ember/15 text-ember-3' : 'border-line-2 text-soft'
                   }`}>
                   {languages[l]}
                 </button>
@@ -75,30 +75,30 @@ export default function RegisterForm({ initialLocale, t, languages }: Props) {
             </div>
           </div>
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-slate-400">{t.username}</span>
+            <span className="text-xs font-semibold text-muted">{t.username}</span>
             <input className={input} value={form.username} maxLength={30} onChange={(e) => setForm({ ...form, username: e.target.value })} />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-slate-400">{t.email}</span>
+            <span className="text-xs font-semibold text-muted">{t.email}</span>
             <input className={input} type="email" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </label>
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-slate-400">{t.password}</span>
+            <span className="text-xs font-semibold text-muted">{t.password}</span>
             <input className={input} type="password" dir="ltr" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            <span className="text-[11px] text-slate-500">{t.passwordHelp}</span>
+            <span className="text-[11px] text-muted">{t.passwordHelp}</span>
           </label>
 
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-danger">{error}</p>}
 
           <button type="submit" disabled={loading}
-            className="w-full rounded-xl bg-cyan-500 py-3 font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60">
+            className="w-full rounded-xl bg-ember py-3 font-bold text-ink hover:bg-ember-2 disabled:opacity-60">
             {loading ? t.creating : t.submit}
           </button>
         </form>
       )}
 
-      <p className="text-center text-sm text-slate-500">
-        {t.haveAccount} <Link href="/login" className="font-semibold text-cyan-400 hover:text-cyan-300">{t.signIn}</Link>
+      <p className="text-center text-sm text-muted">
+        {t.haveAccount} <Link href="/login" className="font-semibold text-ember-2 hover:text-ember-3">{t.signIn}</Link>
       </p>
     </div>
   );

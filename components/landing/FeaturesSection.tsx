@@ -38,16 +38,16 @@ export default function FeaturesSection() {
   ];
 
   return (
-    <section id="how-it-works" className="px-6 py-24 bg-slate-950">
+    <section id="how-it-works" className="px-6 py-24 bg-ink">
       <div className="mx-auto max-w-6xl">
         <div className="mb-16 text-center">
-          <span className="text-xs font-semibold uppercase tracking-widest text-cyan-500">
+          <span className="text-xs font-semibold uppercase tracking-widest text-ember">
             The Process
           </span>
-          <h2 className="mt-3 text-4xl font-black uppercase tracking-tight text-white sm:text-5xl">
+          <h2 className="mt-3 text-4xl font-black uppercase tracking-tight text-paper sm:text-5xl">
             How It Works
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base text-slate-400">
+          <p className="mx-auto mt-4 max-w-xl text-base text-muted">
             Four steps stand between you and the top. There are no shortcuts —
             only sweat, proof, and community judgement.
           </p>
@@ -65,20 +65,20 @@ export default function FeaturesSection() {
 
 function StepCard({ step }: { step: Step }) {
   return (
-    <div className="group relative flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-6 transition-all duration-300 card-glow-cyan hover:border-cyan-500/40 hover:bg-slate-900">
+    <div className="group relative flex flex-col gap-4 rounded-xl border border-line bg-surface p-6 transition-all duration-300 card- hover:border-ember/40 hover:bg-surface">
       <div className="flex items-start justify-between">
-        <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-cyan-500/10 text-cyan-400 transition-colors group-hover:bg-cyan-500/20">
+        <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-ember/10 text-ember-2 transition-colors group-hover:bg-ember/20">
           {step.icon}
         </div>
-        <span className="text-4xl font-black text-slate-800 transition-colors group-hover:text-slate-700">
+        <span className="text-4xl font-black text-slate-800 transition-colors group-hover:text-line-3">
           {step.number}
         </span>
       </div>
       <div>
-        <h3 className="text-lg font-bold uppercase tracking-wide text-white">
+        <h3 className="text-lg font-bold uppercase tracking-wide text-paper">
           {step.title}
         </h3>
-        <p className="mt-2 text-sm leading-relaxed text-slate-400">
+        <p className="mt-2 text-sm leading-relaxed text-muted">
           {step.description}
         </p>
       </div>

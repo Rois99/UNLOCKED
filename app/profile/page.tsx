@@ -1,290 +1,169 @@
-import { Ruler, Weight, Calendar, Activity, Trophy, Star, MapPin, BookOpen, Instagram, Edit3, Settings } from 'lucide-react';
 import Link from 'next/link';
-import AppNavbar from '@/components/app/AppNavbar';
-import StatCard from '@/components/profile/StatCard';
-import TrophyCard from '@/components/profile/TrophyCard';
+import AppShell from '@/components/app/AppShell';
+import Avatar from '@/components/avatar/Avatar';
+import { CupIcon, FlameIcon, ForwardIcon, GearIcon, PencilIcon } from '@/components/ui/icons';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { calcAge, calcLevel } from '@/lib/skillUtils';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
+import { parseLook } from '@/lib/avatar';
+import { loadHistory, loadWeekPlan, toFinished } from '@/lib/training/history';
+import { buildSeries, weeklySummary } from '@/lib/progress';
+import { loadPartnership } from '@/lib/social/partner';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
 
-// ── Types for the Supabase join query ────────────────────────────────────────
-
-type UnlockedSkillRow = {
-  skill_id:    string;
-  unlocked_at: string;
-  skills: {
-    name:       string;
-    name_he:    string | null;
-    xp:         number;
-    category:   string;
-    tree_type:  string;
-    difficulty: string;
-  } | null;
-};
-
 type ProfileRow = {
-  id:               string;
-  username:         string;
-  email:            string;
-  height_m:         number | null;
-  weight_kg:        number | null;
-  dob:              string | null;
-  bio:              string | null;
-  location:         string | null;
-  is_coach:         boolean;
-  joined_at:        string;
-  instagram_handle: string | null;
-  gender:           string | null;
-  country:          string | null;
-  motivation_quote: string | null;
-  user_unlocked_skills: UnlockedSkillRow[];
+  id: string; username: string; height_m: number | null; weight_kg: number | null; dob: string | null; bio: string | null;
+  location: string | null; is_coach: boolean; joined_at: string; instagram_handle: string | null; motivation_quote: string | null;
+  avatar: unknown;
+  user_unlocked_skills: { skill_id: string; unlocked_at: string; verified_at: string;
+    skills: { name: string; name_he: string | null; xp: number; category: string; target_value: number | null } | null }[];
 };
 
-// ── Data fetching ─────────────────────────────────────────────────────────────
-
-async function getProfile(userId: string): Promise<ProfileRow | null> {
-  const { data, error } = await supabaseAdmin
-    .from('profiles')
-    .select(`
-      id, username, email, height_m, weight_kg, dob, bio, location, is_coach, joined_at,
-      instagram_handle, gender, country, motivation_quote,
-      user_unlocked_skills (
-        skill_id, unlocked_at,
-        skills ( name, name_he, xp, category, tree_type, difficulty )
-      )
-    `)
-    .eq('id', userId)
-    .single();
-
-  if (error) {
-    console.error('Profile fetch error:', error.message);
-    return null;
-  }
-  return data as unknown as ProfileRow;
-}
-
-// ── Page ──────────────────────────────────────────────────────────────────────
+const ACTIVE_DAYS = 90;
 
 export default async function ProfilePage() {
-  const user = { id: await requireUserId() };
-
-  const profile = await getProfile(user.id);
+  const userId = await requireUserId();
   const { locale, t } = await getI18n();
   const tp = t.profilePage;
-  const dateLocale = locale === 'he' ? 'he-IL' : 'en-GB';
+
+  const [{ data }, history, plan, partner] = await Promise.all([
+    supabaseAdmin
+      .from('profiles')
+      .select(`id, username, height_m, weight_kg, dob, bio, location, is_coach, joined_at, instagram_handle, motivation_quote, avatar,
+        user_unlocked_skills ( skill_id, unlocked_at, verified_at, skills ( name, name_he, xp, category, target_value ) )`)
+      .eq('id', userId)
+      .single(),
+    loadHistory(userId),
+    loadWeekPlan(userId),
+    loadPartnership(userId),
+  ]);
+  const profile = data as unknown as ProfileRow | null;
 
   if (!profile) {
-    return (
-      <div className="min-h-screen bg-slate-950">
-        <AppNavbar labels={t.nav} />
-        <main className="flex items-center justify-center pt-40">
-          <p className="text-slate-500">{tp.notFound}</p>
-        </main>
-      </div>
-    );
+    return <AppShell active="profile" nav={t.nav}><p className="px-[18px] pt-20 text-center text-muted">{tp.notFound}</p></AppShell>;
   }
 
-  const unlockedRows  = profile.user_unlocked_skills ?? [];
-  const totalXP       = unlockedRows.reduce((sum, r) => sum + (r.skills?.xp ?? 0), 0);
-  const level         = calcLevel(totalXP);
-  const xpIntoLevel   = totalXP % 1000;
-  const progressPct   = (xpIntoLevel / 1000) * 100;
-  const age           = profile.dob ? calcAge(profile.dob) : null;
-  const bmi           = profile.height_m && profile.weight_kg
-    ? (profile.weight_kg / profile.height_m ** 2).toFixed(1)
-    : null;
+  const trophies = [...(profile.user_unlocked_skills ?? [])].sort((a, b) => Date.parse(b.unlocked_at) - Date.parse(a.unlocked_at));
+  const totalXP  = trophies.reduce((sum, r) => sum + (r.skills?.xp ?? 0), 0);
+  const level    = calcLevel(totalXP);
+  const xpInto   = totalXP % 1000;
+  const age      = profile.dob ? calcAge(profile.dob) : null;
+  const finished = toFinished(history);
+  const streak   = weeklySummary(finished, buildSeries(finished), plan.days.length).streak;
+  const dateLocale = locale === 'he' ? 'he-IL' : 'en-GB';
+  const look = parseLook(profile.avatar);
 
   return (
-    <div className="min-h-screen bg-slate-950">
-      <AppNavbar labels={t.nav} />
+    <AppShell active="profile" nav={t.nav}>
+      <header className="flex items-center justify-between px-[18px] pt-[18px]">
+        <h1 className="text-4xl font-black leading-none">{t.nav.profile}</h1>
+        <Link href="/settings" aria-label={tp.settings} className="flex size-11 items-center justify-center rounded-xl border border-line bg-surface text-soft hover:text-paper">
+          <GearIcon />
+        </Link>
+      </header>
 
-      <main className="mx-auto max-w-4xl px-6 pt-24 pb-28">
-
-        {/* ── Profile hero ──────────────────────────────────────────── */}
-        <section className="mb-10 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60">
-          <div className="h-28 bg-gradient-to-br from-cyan-950 via-slate-900 to-violet-950" />
-
-          <div className="px-6 pb-6">
-            {/* Avatar + level badge */}
-            <div className="-mt-12 mb-4 flex items-end justify-between">
-              <div className="flex h-24 w-24 items-center justify-center rounded-2xl border-4 border-slate-900 bg-gradient-to-br from-cyan-400 to-violet-500 text-3xl font-black text-slate-950">
-                {profile.username.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex items-center gap-2 rounded-full border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-bold text-white">
-                <Star size={12} className="text-amber-400" fill="currentColor" />
-                {tp.level(level)}
-                {profile.is_coach && (
-                  <span className="ms-1 rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-400">
-                    {tp.coach}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Name, handle, meta */}
-            <div className="flex items-start justify-between">
-              <div>
-                <h1 className="text-3xl font-black text-white">{profile.username}</h1>
-                <p className="text-sm text-slate-400">@{profile.username.toLowerCase()}</p>
-              </div>
-              <div className="flex items-center gap-2">
-              <Link
-                href="/settings"
-                aria-label={tp.settings}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-500/50 hover:text-cyan-400"
-              >
-                <Settings size={12} />
-                {tp.settings}
-              </Link>
-              <Link
-                href="/profile/edit"
-                className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-300 transition-colors hover:border-cyan-500/50 hover:text-cyan-400"
-              >
-                <Edit3 size={12} />
-                {tp.editProfile}
-              </Link>
-              </div>
-            </div>
-
-            {profile.location && (
-              <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
-                <MapPin size={11} />
-                {profile.location}
-              </p>
-            )}
-
-            {profile.instagram_handle && (
-              <a
-                href={`https://instagram.com/${profile.instagram_handle.replace(/^@/, '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 flex items-center gap-1 text-xs text-pink-400 transition-colors hover:text-pink-300"
-              >
-                <Instagram size={11} />
-                @{profile.instagram_handle.replace(/^@/, '')}
-              </a>
-            )}
-
-            {profile.bio && (
-              <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-400">
-                <BookOpen size={11} className="mt-0.5 shrink-0 text-slate-500" />
-                {profile.bio}
-              </p>
-            )}
-
-            {profile.motivation_quote && (
-              <blockquote className="mt-2 border-s-2 border-cyan-500/40 ps-3 text-xs italic text-slate-500">
-                &ldquo;{profile.motivation_quote}&rdquo;
-              </blockquote>
-            )}
-
-            <p className="mt-1 text-xs text-slate-600">
-              {tp.memberSince(new Date(profile.joined_at).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' }))}
-            </p>
-
-            {/* XP bar */}
-            <div className="mt-4">
-              <div className="mb-1.5 flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-400">
-                  {tp.xpTotal(totalXP.toLocaleString())}
-                </span>
-                <span className="text-slate-600">
-                  {tp.toNextLevel(xpIntoLevel, level + 1)}
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-violet-500"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            </div>
+      {/* ── Who ───────────────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-[18px] flex items-center gap-4 rounded-[20px] border border-line bg-surface p-4">
+        <Link href="/profile/avatar" className="w-[64px] flex-none" aria-label={t.progressScreen.editAvatar}>
+          <Avatar view="front" look={look} label={profile.username} />
+        </Link>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h2 className="truncate text-2xl font-black">{profile.username}</h2>
+            {profile.is_coach && <span className="rounded-md bg-duo px-1.5 py-0.5 text-[10px] font-bold">{tp.coach}</span>}
           </div>
-        </section>
-
-        {/* ── Stats ─────────────────────────────────────────────────── */}
-        <section className="mb-10">
-          <SectionTitle>{tp.athleteStats}</SectionTitle>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard
-              label={tp.height}
-              value={profile.height_m ? `${profile.height_m}${tp.meters}` : '—'}
-              Icon={Ruler}
-              accentClass="text-cyan-400 bg-cyan-500/10"
-            />
-            <StatCard
-              label={tp.weight}
-              value={profile.weight_kg ? `${profile.weight_kg}${tp.kg}` : '—'}
-              Icon={Weight}
-              accentClass="text-violet-400 bg-violet-500/10"
-            />
-            <StatCard
-              label={tp.age}
-              value={age ? tp.years(age) : '—'}
-              sub={profile.dob
-                ? tp.born(new Date(profile.dob).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short', year: 'numeric' }))
-                : undefined}
-              Icon={Calendar}
-              accentClass="text-amber-400 bg-amber-500/10"
-            />
-            <StatCard
-              label={tp.bmi}
-              value={bmi ?? '—'}
-              sub={undefined}
-              Icon={Activity}
-              accentClass="text-emerald-400 bg-emerald-500/10"
-            />
+          <div className="text-xs text-muted">
+            {tp.memberSince(new Date(profile.joined_at).toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' }))}
           </div>
-        </section>
-
-        {/* ── Arsenal ───────────────────────────────────────────────── */}
-        <section>
-          <div className="mb-4 flex items-center justify-between">
-            <SectionTitle>
-              <Trophy size={16} className="text-amber-400" />
-              {tp.arsenal}
-            </SectionTitle>
-            <span className="text-xs font-semibold text-slate-500">
-              {tp.skillsVerified(unlockedRows.length)}
-            </span>
+          <div className="mt-2.5 flex items-center justify-between text-xs">
+            <span className="font-bold text-soft">{tp.level(level)}</span>
+            <span className="num text-muted" dir="ltr">{xpInto} / 1000 XP</span>
           </div>
+          <div className="mt-1 h-[5px] rounded-[5px] bg-line-2"><div className="h-full rounded-[5px] bg-paper" style={{ width: `${xpInto / 10}%` }} /></div>
+        </div>
+      </section>
 
-          {unlockedRows.length === 0 ? (
-            <p className="text-sm text-slate-600">{tp.noSkills}</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {unlockedRows.map((row) => {
-                if (!row.skills) return null;
-                // Build a shape compatible with TrophyCard's Skill prop
-                const skill = {
-                  id:             row.skill_id,
-                  name:           localName(row.skills, locale),
-                  xp:             row.skills.xp,
-                  category:       row.skills.category,
-                  treeType:       row.skills.tree_type,
-                  difficulty:     row.skills.difficulty,
-                  description:    '',
-                  prerequisiteIds: [],
-                };
-                return <TrophyCard key={row.skill_id} skill={skill as never} categoryLabel={t.categories[row.skills.category]} />;
-              })}
-            </div>
-          )}
+      {(profile.bio || profile.motivation_quote) && (
+        <section className="mx-[18px] mt-2.5 space-y-1.5 px-1 text-[13px] leading-normal text-soft">
+          {profile.bio && <p>{profile.bio}</p>}
+          {profile.motivation_quote && <p className="text-muted">“{profile.motivation_quote}”</p>}
         </section>
-      </main>
+      )}
+
+      <section className="mx-[18px] mt-3 grid grid-cols-3 gap-2 text-center">
+        <Tile value={<span className="inline-flex items-center gap-1"><FlameIcon className="text-ember" />{streak}</span>} label={t.progressScreen.streak(streak).replace(/^\d+\s*/, '')} />
+        <Tile value={history.length} label={t.progressScreen.workouts} />
+        <Tile value={trophies.length} label={tp.arsenal} />
+      </section>
+
+      {/* ── Trophies ──────────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-base font-extrabold">{tp.arsenal}</h2>
+          <span className="text-xs text-muted">{tp.skillsVerified(trophies.length)}</span>
+        </div>
+        {trophies.length === 0 ? (
+          <p className="mt-3 text-[13px] text-muted">{tp.noSkills}</p>
+        ) : (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {trophies.map((r) => {
+              const active = Date.now() - Date.parse(r.verified_at) < ACTIVE_DAYS * 86_400_000;
+              return (
+                <Link key={r.skill_id} href={`/trophy/${r.skill_id}`}
+                  className={`flex items-center gap-2.5 rounded-[14px] border p-3 ${active ? 'border-gold-line bg-gold-bg' : 'border-line bg-ink'}`}>
+                  <CupIcon size={24} className={`flex-none ${active ? 'text-gold' : 'text-muted'}`} />
+                  <div className="min-w-0">
+                    <div className="truncate text-[13px] font-extrabold">{localName(r.skills, locale)}</div>
+                    <div className="text-[11px] text-muted">{t.categories[r.skills?.category ?? ''] ?? ''} · {r.skills?.xp ?? 0} XP</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* ── Body ──────────────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-extrabold">{tp.athleteStats}</h2>
+          <Link href="/profile/edit" className="flex h-8 items-center gap-[5px] rounded-[9px] border border-line-2 px-2.5 text-xs font-bold hover:border-line-3">
+            <PencilIcon />{tp.editProfile}
+          </Link>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <Tile small value={profile.height_m ? `${profile.height_m}${tp.meters}` : '–'} label={tp.height} />
+          <Tile small value={profile.weight_kg ? `${profile.weight_kg}${tp.kg}` : '–'} label={tp.weight} />
+          <Tile small value={age ?? '–'} label={tp.age} />
+        </div>
+      </section>
+
+      <nav className="mx-[18px] mt-3 divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface">
+        <Row href="/partner" label={partner ? `${t.settingsMore.partner} · ${partner.other.username}` : t.home.partnerInvite} />
+        <Row href="/profile/avatar" label={t.settingsMore.avatar} />
+        <Row href="/settings" label={tp.settings} />
+      </nav>
+    </AppShell>
+  );
+}
+
+function Tile({ value, label, small = false }: { value: React.ReactNode; label: string; small?: boolean }) {
+  return (
+    <div className={`rounded-[14px] ${small ? 'bg-ink' : 'border border-line bg-surface'} p-3`}>
+      <div className={`num ${small ? 'text-lg' : 'text-[22px]'}`}>{value}</div>
+      <div className="text-[11px] text-muted">{label}</div>
     </div>
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
+function Row({ href, label }: { href: string; label: string }) {
   return (
-    <h2 className="mb-4 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-400">
-      {children}
-    </h2>
+    <Link href={href} className="flex min-h-[52px] items-center justify-between px-4 text-sm hover:bg-raised">
+      {label}<ForwardIcon className="text-muted" />
+    </Link>
   );
 }

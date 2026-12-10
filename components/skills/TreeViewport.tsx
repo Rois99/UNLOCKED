@@ -164,11 +164,11 @@ export default function TreeViewport({
         // The tree is a positioned drawing, not text: keep its geometry
         // left-to-right even on Hebrew pages (labels still render RTL).
         dir="ltr"
-        className="relative overflow-hidden rounded-2xl bg-slate-950/40"
+        className="relative overflow-hidden rounded-2xl bg-ink/40"
         style={{ height: 620, touchAction: 'none' }}
       >
         {/* Hint */}
-        <p className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 select-none text-[11px] text-slate-600">
+        <p className="pointer-events-none absolute top-3 left-1/2 z-10 -translate-x-1/2 select-none text-[11px] text-muted/70">
           {hint}
         </p>
 
@@ -213,7 +213,7 @@ function ViewportBtn({
     <button
       onClick={onClick}
       title={title}
-      className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800/90 text-slate-400 transition-colors hover:bg-slate-700 hover:text-white"
+      className="flex h-8 w-8 items-center justify-center rounded-lg bg-raised text-muted transition-colors hover:bg-line-2 hover:text-paper"
     >
       {children}
     </button>

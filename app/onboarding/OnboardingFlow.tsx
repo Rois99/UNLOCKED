@@ -109,10 +109,10 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <p className="text-xs font-semibold text-slate-500">{t.stepOf(step + 1, STEPS)}</p>
+        <p className="text-xs font-semibold text-muted">{t.stepOf(step + 1, STEPS)}</p>
         <div className="flex gap-1.5">
           {Array.from({ length: STEPS }, (_, i) => (
-            <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-cyan-400' : 'bg-slate-800'}`} />
+            <div key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? 'bg-ember-2' : 'bg-raised'}`} />
           ))}
         </div>
       </div>
@@ -121,11 +121,11 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
       {step === 0 && (
         <section className="space-y-4">
           <Title>{t.healthTitle}</Title>
-          <p className="text-sm text-slate-400">{t.healthNote}</p>
+          <p className="text-sm text-muted">{t.healthNote}</p>
           <div className="space-y-2">
             {t.questions.map((q, i) => (
-              <div key={i} className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-                <span className="text-sm text-slate-200">{q}</span>
+              <div key={i} className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3">
+                <span className="text-sm text-paper">{q}</span>
                 <div className="flex shrink-0 gap-1.5">
                   {([true, false] as const).map((v) => (
                     <button
@@ -133,7 +133,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                       type="button"
                       onClick={() => setAnswers(answers.map((a, k) => (k === i ? v : a)))}
                       className={`rounded-md border px-3 py-1 text-xs font-semibold ${
-                        answers[i] === v ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300' : 'border-slate-700 text-slate-400'
+                        answers[i] === v ? 'border-ember/60 bg-ember/15 text-ember-3' : 'border-line-2 text-muted'
                       }`}
                     >
                       {v ? t.yes : t.no}
@@ -145,16 +145,16 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
           </div>
 
           {redFlag && (
-            <div className="space-y-2 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
-              <p className="text-sm font-bold text-red-300">{t.redFlagTitle}</p>
-              <p className="text-sm text-red-200/90">{t.redFlagBody}</p>
+            <div className="space-y-2 rounded-xl border border-danger/40 bg-danger/10 p-4">
+              <p className="text-sm font-bold text-danger">{t.redFlagTitle}</p>
+              <p className="text-sm text-danger">{t.redFlagBody}</p>
               <CheckRow checked={clearance} onChange={setClearance}>{t.clearance}</CheckRow>
             </div>
           )}
 
           {sensitive && (
-            <div className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
-              <p className="text-sm text-amber-200">{t.sensitiveBody}</p>
+            <div className="space-y-2 rounded-xl border border-gold/30 bg-gold/10 p-4">
+              <p className="text-sm text-gold">{t.sensitiveBody}</p>
               <div className="flex flex-wrap gap-2">
                 {BODY_AREAS.map((a) => (
                   <Pill key={a} active={frozen.includes(a)} onClick={() => setFrozen(toggle(frozen, a))}>{areas[a]}</Pill>
@@ -175,16 +175,16 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
       {step === 1 && (
         <section className="space-y-4">
           <Title>{t.goalsTitle}</Title>
-          <p className="text-sm text-slate-400">{t.goalsHelp}</p>
+          <p className="text-sm text-muted">{t.goalsHelp}</p>
 
           {choices.map((c, i) => {
             const g = goalById.get(c.goalId)!;
             return (
-              <div key={c.goalId} className="space-y-3 rounded-xl border border-cyan-500/40 bg-slate-900/70 p-4">
+              <div key={c.goalId} className="space-y-3 rounded-xl border border-ember/40 bg-surface p-4">
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 font-bold text-white">
+                  <span className="flex items-center gap-2 font-bold text-paper">
                     {g.name}
-                    {i === 0 && <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 text-[11px] text-cyan-300">{t.primary}</span>}
+                    {i === 0 && <span className="rounded-full bg-ember/15 px-2 py-0.5 text-[11px] text-ember-3">{t.primary}</span>}
                   </span>
                   <span className="flex gap-1">
                     {i > 0 && (
@@ -209,7 +209,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                       disabled={k === 'trophy' && g.trophies.length === 0}
                       onClick={() => setChoices(choices.map((x) => (x.goalId === c.goalId ? { goalId: x.goalId, kind: k } : x)))}
                       className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-semibold disabled:opacity-40 ${
-                        c.kind === k ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300' : 'border-slate-700 text-slate-300'
+                        c.kind === k ? 'border-ember/60 bg-ember/15 text-ember-3' : 'border-line-2 text-soft'
                       }`}
                     >
                       {k === 'trophy' ? <Trophy size={13} /> : <Target size={13} />}
@@ -228,13 +228,13 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                     ))}
                   </div>
                 ) : (
-                  <label className="flex items-center gap-3 text-sm text-slate-300">
+                  <label className="flex items-center gap-3 text-sm text-soft">
                     {t.targetReps}: {g.stages[g.stages.length - 1].exerciseName}
                     <input
                       type="number" min={1} max={999} inputMode="numeric"
                       value={c.target ?? ''}
                       onChange={(e) => setChoices(choices.map((x) => (x.goalId === c.goalId ? { ...x, target: Number(e.target.value) || undefined } : x)))}
-                      className="w-20 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-1.5 text-center text-white focus:border-cyan-500/60 focus:outline-none"
+                      className="w-20 rounded-lg border border-line-2 bg-ink/60 px-2 py-1.5 text-center text-paper focus:border-ember/60 focus:outline-none"
                     />
                   </label>
                 )}
@@ -249,7 +249,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                   key={g.id}
                   type="button"
                   onClick={() => setChoices([...choices, { goalId: g.id, kind: g.trophies.length > 0 ? 'trophy' : 'personal' }])}
-                  className="rounded-xl border border-dashed border-slate-700 py-4 text-sm font-semibold text-slate-300 hover:border-cyan-500/50 hover:text-white"
+                  className="rounded-xl border border-dashed border-line-2 py-4 text-sm font-semibold text-soft hover:border-ember/50 hover:text-paper"
                 >
                   + {g.name}
                 </button>
@@ -264,7 +264,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
         <section className="space-y-5">
           <Title>{t.scheduleTitle}</Title>
           <div className="space-y-2">
-            <p className="text-sm text-slate-300">{t.daysQ}</p>
+            <p className="text-sm text-soft">{t.daysQ}</p>
             <div className="grid grid-cols-7 gap-1.5">
               {weekdays.map((d, i) => (
                 <button
@@ -272,18 +272,18 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                   type="button"
                   onClick={() => setDays(toggle(days, i))}
                   className={`rounded-lg border py-2.5 text-sm font-semibold ${
-                    days.includes(i) ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300' : 'border-dashed border-slate-700 text-slate-500'
+                    days.includes(i) ? 'border-ember/60 bg-ember/15 text-ember-3' : 'border-dashed border-line-2 text-muted'
                   }`}
                 >
                   {d}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-slate-500">{t.restDays(days.length, 7 - days.length)}</p>
+            <p className="text-xs text-muted">{t.restDays(days.length, 7 - days.length)}</p>
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm text-slate-300">{t.minutesQ}</p>
+            <p className="text-sm text-soft">{t.minutesQ}</p>
             <div className="flex gap-2">
               {SESSION_MINUTES.map((m) => (
                 <Pill key={m} active={minutes === m} onClick={() => setMinutes(m)}>{m} {t.min}</Pill>
@@ -292,15 +292,15 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm text-slate-300">{t.locationQ}</p>
+            <p className="text-sm text-soft">{t.locationQ}</p>
             <input
               value={locName}
               maxLength={40}
               onChange={(e) => setLocName(e.target.value)}
               aria-label={t.locationName}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-white focus:border-cyan-500/60 focus:outline-none"
+              className="w-full rounded-lg border border-line-2 bg-ink/60 px-3 py-2 text-sm text-paper focus:border-ember/60 focus:outline-none"
             />
-            <p className="pt-1 text-sm text-slate-300">{t.equipmentQ}</p>
+            <p className="pt-1 text-sm text-soft">{t.equipmentQ}</p>
             <div className="flex flex-wrap gap-2">
               {EQUIPMENT_KEYS.map((e) => (
                 <Pill key={e} active={locEquip.includes(e)} onClick={() => setLocEquip(toggle(locEquip, e))}>{equipment[e]}</Pill>
@@ -314,42 +314,42 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
       {step === 3 && (
         <section className="space-y-4">
           <Title>{t.testTitle}</Title>
-          <p className="text-sm text-slate-400">{t.testHelp}</p>
+          <p className="text-sm text-muted">{t.testHelp}</p>
           {choices.map((c) => {
             const g    = goalById.get(c.goalId)!;
             const desc = [...g.stages].sort((a, b) => b.stage - a.stage);
             const cur  = checks[g.id] ?? { q: 0, value: '', stage: null };
             const q    = desc[cur.q];
             return (
-              <div key={g.id} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <p className="font-bold text-white">{g.name}</p>
+              <div key={g.id} className="space-y-3 rounded-xl border border-line bg-surface p-4">
+                <p className="font-bold text-paper">{g.name}</p>
                 {cur.stage !== null ? (
                   <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-sm text-emerald-300"><Check size={15} /> {t.startsAt(cur.stage)}</span>
-                    <button type="button" className="text-xs text-slate-500 hover:text-slate-300"
+                    <span className="flex items-center gap-2 text-sm text-gold"><Check size={15} /> {t.startsAt(cur.stage)}</span>
+                    <button type="button" className="text-xs text-muted hover:text-soft"
                       onClick={() => setChecks({ ...checks, [g.id]: { q: 0, value: '', stage: null } })}>
                       ↺
                     </button>
                   </div>
                 ) : (
                   <>
-                    <p className="text-sm text-slate-300">{t.howMany(q.exerciseName)}</p>
+                    <p className="text-sm text-soft">{t.howMany(q.exerciseName)}</p>
                     <div className="flex items-center gap-2">
                       <input
                         type="number" min={0} max={999} inputMode="numeric"
                         value={cur.value}
                         onChange={(e) => setChecks({ ...checks, [g.id]: { ...cur, value: e.target.value } })}
-                        className="w-24 rounded-lg border border-slate-700 bg-slate-950/60 px-2 py-2 text-center text-white focus:border-cyan-500/60 focus:outline-none"
+                        className="w-24 rounded-lg border border-line-2 bg-ink/60 px-2 py-2 text-center text-paper focus:border-ember/60 focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={cur.value === ''}
                         onClick={() => answerCheck(g, Number(cur.value))}
-                        className="rounded-lg bg-cyan-500 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-40"
+                        className="rounded-lg bg-ember px-4 py-2 text-sm font-bold text-ink disabled:opacity-40"
                       >
                         {t.next}
                       </button>
-                      <button type="button" onClick={() => answerCheck(g, 0)} className="text-xs text-slate-400 underline-offset-2 hover:underline">
+                      <button type="button" onClick={() => answerCheck(g, 0)} className="text-xs text-muted underline-offset-2 hover:underline">
                         {t.cantYet}
                       </button>
                     </div>
@@ -361,12 +361,12 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
         </section>
       )}
 
-      {error && <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>}
+      {error && <p className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
       <div className="flex gap-2">
         {step > 0 && (
           <button type="button" onClick={() => { setError(null); setStep(step - 1); }}
-            className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-300">
+            className="rounded-xl border border-line-2 px-5 py-3 text-sm font-semibold text-soft">
             {t.back}
           </button>
         )}
@@ -374,7 +374,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
           type="button"
           disabled={pending}
           onClick={next}
-          className="flex-1 rounded-xl bg-cyan-500 py-3 text-base font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60"
+          className="flex-1 rounded-xl bg-ember py-3 text-base font-bold text-ink hover:bg-ember-2 disabled:opacity-60"
         >
           {pending ? t.saving : step === STEPS - 1 ? t.finish : t.next}
         </button>
@@ -384,7 +384,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
 }
 
 function Title({ children }: { children: React.ReactNode }) {
-  return <h1 className="text-3xl font-black text-white" style={{ fontFamily: 'var(--font-condensed)' }}>{children}</h1>;
+  return <h1 className="text-3xl font-black text-paper">{children}</h1>;
 }
 
 function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -393,7 +393,7 @@ function Pill({ active, onClick, children }: { active: boolean; onClick: () => v
       type="button"
       onClick={onClick}
       className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-        active ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300' : 'border-slate-700 text-slate-300 hover:border-slate-500'
+        active ? 'border-ember/60 bg-ember/15 text-ember-3' : 'border-line-2 text-soft hover:border-line-3'
       }`}
     >
       {children}
@@ -403,8 +403,8 @@ function Pill({ active, onClick, children }: { active: boolean; onClick: () => v
 
 function CheckRow({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2.5 text-sm text-slate-300">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-500" />
+    <label className="flex cursor-pointer items-start gap-2.5 text-sm text-soft">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-ember" />
       <span>{children}</span>
     </label>
   );
@@ -413,7 +413,7 @@ function CheckRow({ checked, onChange, children }: { checked: boolean; onChange:
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-700 text-slate-400 hover:text-white">
+      className="flex h-7 w-7 items-center justify-center rounded-md border border-line-2 text-muted hover:text-paper">
       {children}
     </button>
   );

@@ -3,25 +3,24 @@ import Button from '@/components/ui/Button';
 
 export default function Navbar() {
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 bg-slate-950/80 backdrop-blur-md">
-      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-cyan-500/25 to-transparent" />
+    <header className="fixed top-0 left-0 right-0 z-50 bg-ink/80 backdrop-blur-md">
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-ember to-transparent" />
 
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <Link href="/" className="flex items-center gap-2.5">
-          <BicepIcon className="text-cyan-400" />
+          <BicepIcon className="text-ember-2" />
           <span
-            className="text-xl font-black uppercase tracking-[0.18em] text-white"
-            style={{ fontFamily: 'var(--font-condensed)' }}
+            className="text-xl font-black uppercase tracking-[0.18em] text-paper"
           >
             Unlocked
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-8 text-sm font-medium text-slate-400 md:flex">
-          <Link href="#how-it-works" className="hover:text-white transition-colors">
+        <nav className="hidden items-center gap-8 text-sm font-medium text-muted md:flex">
+          <Link href="#how-it-works" className="hover:text-paper transition-colors">
             How It Works
           </Link>
-          <Link href="/skills" className="hover:text-white transition-colors">
+          <Link href="/skills" className="hover:text-paper transition-colors">
             Skill Tree
           </Link>
         </nav>
