@@ -160,6 +160,7 @@ export const featuresEn = {
       full:   'Up to four goals.',
       goal:   'That goal can’t be added.',
       target: 'Enter a number between 1 and 999.',
+      count:  'Enter how many you can do (0 to 999).',
     } as Record<string, string>,
   },
   proof: {
@@ -345,6 +346,7 @@ export const featuresHe: typeof featuresEn = {
       full:   'עד ארבעה יעדים.',
       goal:   'אי אפשר להוסיף את היעד הזה.',
       target: 'מספר בין 1 ל-999.',
+      count:  'כמה אתה עושה? מספר בין 0 ל-999.',
     },
   },
   proof: {

@@ -36,3 +36,19 @@ describe('embers', () => {
     expect(st.pauseDaysLeft).toBe(6);
   });
 });
+
+import { lastKnown, startPoint } from '@/lib/training/startPoint';
+describe('goal start point', () => {
+  const now = new Date('2026-12-10T12:00:00Z');
+  it('suggests the recent number as is', () => {
+    const k = lastKnown([{ finishedAt: '2026-12-01T10:00:00Z', best: 14 }, { finishedAt: '2026-12-05T10:00:00Z', best: 15 }]);
+    expect(startPoint(k, now)).toMatchObject({ suggest: 15, reduced: false });
+  });
+  it('halves it after two months off', () => {
+    const k = lastKnown([{ finishedAt: '2026-10-05T10:00:00Z', best: 15 }]);
+    expect(startPoint(k, now)).toMatchObject({ suggest: 7, reduced: true });
+  });
+  it('knows nothing without history', () => {
+    expect(startPoint(null, now).suggest).toBeNull();
+  });
+});

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import { Heebo, IBM_Plex_Mono } from 'next/font/google';
 import { getLocale } from '@/lib/i18n/server';
 import './globals.css';
+import BottomNav from '@/components/app/BottomNav';
+import { dictionaries } from '@/lib/i18n/dictionaries';
 
 // One family for both languages (the design is set in Heebo), plus a mono
 // face for numbers. Two font files instead of four keeps first paint fast.
@@ -34,7 +36,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const locale = await getLocale();
   return (
     <html lang={locale} dir={locale === 'he' ? 'rtl' : 'ltr'}>
-      <body className={`${heebo.variable} ${plexMono.variable}`}>{children}</body>
+      <body className={`${heebo.variable} ${plexMono.variable}`}>
+        {children}
+        <BottomNav nav={dictionaries[locale].nav} />
+      </body>
     </html>
   );
 }

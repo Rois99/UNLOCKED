@@ -244,7 +244,11 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   let rows: PlannedRow[] = picks.map((pick) => {
     // The opening-check number belongs to the goal's current stage exercise, and
     // it wins over sessions logged before it was given.
-    const baseline = !longBreak && !pick.lowered ? pick.goal.baseline_value ?? null : null;
+    // A number given after the last workout (e.g. when adding a goal) was confirmed
+    // by the user, so it still counts after a long break.
+    const given = pick.goal.baseline_at ?? null;
+    const fresh = Boolean(given && (!lastFinished || Date.parse(given) > Date.parse(lastFinished)));
+    const baseline = (!longBreak || fresh) && !pick.lowered ? pick.goal.baseline_value ?? null : null;
     const baselineAt = baseline ? pick.goal.baseline_at ?? null : null;
     let last = longBreak ? null : lasts.get(pick.exercise.id) ?? null;
     if (last && baselineAt && Date.parse(last.finishedAt) < Date.parse(baselineAt)) last = null;

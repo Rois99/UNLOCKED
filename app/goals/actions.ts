@@ -54,7 +54,7 @@ export async function addGoal(formData: FormData) {
   const userId = await requireUserId();
   const goalId = String(formData.get('goal') ?? '');
   const choice = String(formData.get('choice') ?? '');
-  const stage  = Number(formData.get('stage'));
+  const count  = Number(formData.get('count'));
 
   const [ids, { data: existing }, { data: track }] = await Promise.all([
     activeIds(userId),
@@ -63,7 +63,15 @@ export async function addGoal(formData: FormData) {
   ]);
   if (ids.length >= 4) done('full');
   if ((existing ?? []).some((g) => g.goal_id === goalId) || !track || track.length === 0) done('goal');
+  // At or above the top stage's minimum: start there, with that number as the baseline.
+  // Below it: the easier stage the user picked.
+  if (!Number.isInteger(count) || count < 0 || count > 999) done('count');
+  const topStage = track![track!.length - 1];
+  const { data: topRow } = await supabaseAdmin.from('progression_stages').select('target_min').eq('goal_id', goalId).eq('stage', topStage.stage).maybeSingle();
+  const atTop = count >= (topRow?.target_min ?? 1);
+  const stage = atTop ? topStage.stage : Number(formData.get('stage'));
   if (!Number.isInteger(stage) || stage < 1 || stage > track!.length) done('goal');
+  const baseline = atTop && count > 0 ? { baseline_value: count, baseline_at: new Date().toISOString() } : {};
 
   const priority = ids.length + 1;
   let row: Record<string, unknown>;
@@ -78,6 +86,6 @@ export async function addGoal(formData: FormData) {
     row = { kind: 'personal', exercise_id: track![track!.length - 1].exercise_id, target_value: target };
   }
 
-  const { error } = await supabaseAdmin.from('user_goals').insert({ user_id: userId, goal_id: goalId, priority, current_stage: stage, ...row });
+  const { error } = await supabaseAdmin.from('user_goals').insert({ user_id: userId, goal_id: goalId, priority, current_stage: stage, ...baseline, ...row });
   done(error ? 'goal' : undefined);
 }

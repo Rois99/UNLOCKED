@@ -6,6 +6,9 @@ import { localName } from '@/lib/i18n/dictionaries';
 import { loadGoals } from '@/lib/training/goals';
 import { loadContent } from '@/lib/training/plan';
 import { addGoal, moveGoal, removeGoal } from './actions';
+import GoalStart from './GoalStart';
+import { loadHistory } from '@/lib/training/history';
+import { lastKnown, newer, startPoint } from '@/lib/training/startPoint';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -18,13 +21,27 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const userId = await requireUserId();
   const { locale, t } = await getI18n();
   const gp = t.goalsPage;
+  const gs = t.goalStart;
 
-  const [goals, { stages, exById }, { data: tracks }, { data: trophies }] = await Promise.all([
+  const [goals, { stages, exById }, { data: tracks }, { data: trophies }, history, { data: given }] = await Promise.all([
     loadGoals(userId, locale),
     loadContent(),
     supabaseAdmin.from('goals').select('id, name, name_he').order('sort_order'),
     supabaseAdmin.from('skills').select('id, name, name_he, target_value, exercise_id').not('exercise_id', 'is', null).order('xp'),
+    loadHistory(userId),
+    // Numbers the user gave before (opening check, earlier goals), archived goals included.
+    supabaseAdmin.from('user_goals').select('goal_id, baseline_value, baseline_at').eq('user_id', userId).not('baseline_value', 'is', null),
   ]);
+
+  /** What the user last did on an exercise: workouts, or a number they gave. */
+  const knownFor = (goalId: string, exerciseId: string) => {
+    const sessions = history.flatMap((w) => w.exercises.filter((e) => e.exerciseId === exerciseId && e.sets.length > 0)
+      .map((e) => ({ finishedAt: w.finishedAt, best: Math.max(...e.sets.map((x) => x.value)) })));
+    const said = (given ?? []).filter((g) => g.goal_id === goalId && g.baseline_at)
+      .map((g) => ({ value: g.baseline_value as number, at: g.baseline_at as string }))
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
+    return startPoint(newer(lastKnown(sessions), said));
+  };
 
   const exName = (id: string) => { const ex = exById.get(id); return ex ? localName(ex, locale) : id; };
   const stageExercise = (goalId: string, n: number) => stages.find((s) => s.goal_id === goalId && s.stage === n)?.exercise_id;
@@ -84,6 +101,8 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           <div className="mt-2 space-y-2">
             {free.map((tr) => {
               const track = stages.filter((s) => s.goal_id === tr.id).sort((a, b) => b.stage - a.stage);
+              const start = knownFor(tr.id, track[0].exercise_id);
+              const topName = exName(track[0].exercise_id);
               const trackTrophies = (trophies ?? []).filter((s) => exById.get(s.exercise_id!)?.goal_id === tr.id);
               return (
                 <details key={tr.id} className="rounded-xl border border-line-2">
@@ -99,10 +118,22 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                     </select>
                     <label className="mt-2 block text-xs text-muted" htmlFor={`target-${tr.id}`}>{gp.target} ({gp.personal})</label>
                     <input id={`target-${tr.id}`} name="target" type="number" inputMode="numeric" min={1} max={999} className={field} />
-                    <label className="mt-2 block text-xs text-muted" htmlFor={`stage-${tr.id}`}>{gp.stage}</label>
-                    <select id={`stage-${tr.id}`} name="stage" defaultValue={1} className={field}>
-                      {track.map((s) => <option key={s.stage} value={s.stage}>{gp.stageOpt(s.stage, exName(s.exercise_id), s.target_min)}</option>)}
-                    </select>
+                    <GoalStart
+                      trackId={tr.id} topMin={track[0].target_min} suggest={start.suggest}
+                      stages={track.slice(1).map((s) => ({ stage: s.stage, label: gp.stageOpt(s.stage, exName(s.exercise_id), s.target_min) }))}
+                      text={{
+                        count: gs.count(topName),
+                        note: start.known && start.suggest !== null
+                          ? (start.reduced && start.daysAgo !== null
+                            ? gs.stale(start.known.value, topName, gs.ago(start.daysAgo), start.suggest)
+                            : gs.recent(start.known.value, topName))
+                          : null,
+                        noteWarn: start.reduced,
+                        hint: gs.countHint,
+                        below: gs.below(track[0].target_min, topName),
+                        startTop: gs.startTop(topName),
+                      }}
+                      field={field} />
                     <button className="mt-3 h-11 w-full rounded-xl bg-ember text-sm font-black text-ink hover:bg-ember-2">{gp.save}</button>
                   </form>
                 </details>

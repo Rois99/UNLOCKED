@@ -48,17 +48,21 @@ export default async function HomePage() {
             </dl>
           </div>
 
-          <div className="relative mx-auto w-full max-w-[340px]">
-            <div className="fade-up relative rounded-[28px] border border-line bg-surface p-5" style={{ animationDelay: '.2s' }}>
-              <div className="flex items-center justify-between text-xs">
-                <span className="flex items-center gap-1.5 rounded-[10px] border border-ember-line bg-ember-bg px-2.5 py-1 font-extrabold text-ember-2"><FlameIcon className="flicker text-ember" />7</span>
-                <span className="flex items-center gap-1.5 rounded-[10px] border border-gold-line bg-gold-bg px-2.5 py-1 font-extrabold text-gold"><EmberCoinIcon size={14} />240</span>
+          <div className="relative mx-auto w-full max-w-[360px]">
+            <div className="fade-up rounded-[24px] border border-line bg-surface p-4" style={{ animationDelay: '.2s' }}>
+              <div className="flex items-center gap-4">
+                <div className="aura w-[64px] flex-none"><Avatar view="front" levels={HERO_LEVELS} label="" /></div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-extrabold">{l.heroCardTitle}</div>
+                  <p className="mt-0.5 text-xs leading-normal text-muted">{l.heroCardBody}</p>
+                  <div className="mt-2 flex gap-1.5 text-xs">
+                    <span className="flex items-center gap-1 rounded-[9px] border border-ember-line bg-ember-bg px-2 py-0.5 font-extrabold text-ember-2"><FlameIcon size={13} className="flicker text-ember" />7</span>
+                    <span className="flex items-center gap-1 rounded-[9px] border border-gold-line bg-gold-bg px-2 py-0.5 font-extrabold text-gold"><EmberCoinIcon size={13} />240</span>
+                  </div>
+                </div>
               </div>
-              <div className="aura float mx-auto mt-3 w-[150px]">
-                <Avatar view="front" levels={HERO_LEVELS} label="" />
-              </div>
-              <div className="pop absolute -bottom-4 start-4 flex items-center gap-2 rounded-2xl border border-gold-line bg-ink px-3 py-2 text-sm font-extrabold shadow-lg" style={{ animationDelay: '.9s' }}>
-                <CupIcon size={22} className="text-gold" />{l.heroTrophy}
+              <div className="pop mt-3 flex items-center gap-2 rounded-2xl border border-gold-line bg-gold-bg px-3 py-2 text-sm font-extrabold" style={{ animationDelay: '.8s' }}>
+                <CupIcon size={20} className="float text-gold" />{l.heroTrophy}
               </div>
             </div>
           </div>

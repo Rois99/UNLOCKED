@@ -133,6 +133,13 @@ body {
 
 /* Cards rise into view while scrolling (no JavaScript; older browsers just show them). */
 @supports (animation-timeline: view()) {
+  /* Lower cards of every page rise in as you scroll to them. */
+  .stagger > :nth-child(n+5) {
+    animation: fade-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+    animation-delay: 0s;
+  }
   .reveal {
     animation: fade-up linear both;
     animation-timeline: view();

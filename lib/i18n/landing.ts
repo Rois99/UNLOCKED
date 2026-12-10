@@ -28,7 +28,9 @@ export const landingEn = {
       { title: 'Pauses, not guilt', body: 'Sick or travelling? Pause the period and your streak waits for you.' },
     ],
     finalTitle: 'Your first workout is three minutes away.',
-    heroTrophy: 'Pull-ups · 20',
+    heroTrophy: 'Trophy unlocked: 20 pull-ups',
+    heroCardTitle: 'Your avatar grows with you',
+    heroCardBody: 'Every muscle you train lights up on it.',
   },
   login: {
     title:    'Welcome back',
@@ -74,7 +76,9 @@ export const landingHe: typeof landingEn = {
       { title: 'הקפאה בלי אשמה',  body: 'חולה או בטיסה? מקפיאים את התקופה, והרצף מחכה לך.' },
     ],
     finalTitle: 'האימון הראשון שלך במרחק שלוש דקות.',
-    heroTrophy: 'מתח · 20',
+    heroTrophy: 'גביע נפתח: 20 מתחים',
+    heroCardTitle: 'האווטאר גדל איתך',
+    heroCardBody: 'כל שריר שאימנת נדלק עליו.',
   },
   login: {
     title:    'ברוך שובך',

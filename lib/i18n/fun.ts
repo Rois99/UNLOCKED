@@ -52,6 +52,15 @@ export const funEn = {
     periodEarn:  (n: number) => `Earns up to ${n} embers`,
     periodSoFar: (n: number) => `${n} embers earned in this period`,
   },
+  goalStart: {
+    count:     (ex: string) => `How many ${ex} can you do today?`,
+    countHint: 'In one set, with good form. Not sure? Pick a number you are confident in.',
+    recent:    (n: number, ex: string) => `From your recent workouts: ${n} ${ex}.`,
+    stale:     (n: number, ex: string, ago: string, suggest: number) => `Your last ${ex} was ${ago} ago, at ${n}. After a break like that it is best to start from ${suggest} and build up. Still doing ${n}? Just change the number.`,
+    ago:       (days: number) => (days >= 60 ? `${Math.round(days / 30)} months` : `${Math.round(days / 7)} weeks`),
+    below:     (min: number, ex: string) => `Under ${min} ${ex}? Choose where to start:`,
+    startTop:  (ex: string) => `You start at ${ex}, and the first workout builds on your number.`,
+  },
   sound: {
     title: 'Sound',
     body:  'Small sounds when you save a set, finish resting and finish a workout.',
@@ -108,6 +117,15 @@ export const funHe: typeof funEn = {
     unlockPoor:  'עוד אין מספיק גחלים בשביל זה.',
     periodEarn:  (n) => `שווה עד ${n} גחלים`,
     periodSoFar: (n) => `${n} גחלים נצברו בתקופה הזאת`,
+  },
+  goalStart: {
+    count:     (ex) => `כמה ${ex} אתה עושה היום?`,
+    countHint: 'בסט אחד, בטכניקה טובה. לא בטוח? בחר מספר שאתה בטוח בו.',
+    recent:    (n, ex) => `לפי האימונים האחרונים שלך: ${n} ${ex}.`,
+    stale:     (n, ex, ago, suggest) => `האימון האחרון שלך ב${ex} היה לפני ${ago}, ועשית אז ${n}. אחרי הפסקה כזאת מומלץ להתחיל מ-${suggest} ולעלות בהדרגה. עדיין עושה ${n}? פשוט שנה את המספר.`,
+    ago:       (days) => (days >= 60 ? (Math.round(days / 30) === 2 ? 'חודשיים' : `${Math.round(days / 30)} חודשים`) : (Math.round(days / 7) === 2 ? 'שבועיים' : `${Math.round(days / 7)} שבועות`)),
+    below:     (min, ex) => `פחות מ-${min} ${ex}? בחר מאיפה להתחיל:`,
+    startTop:  (ex) => `מתחילים ב${ex}, והאימון הראשון נבנה לפי המספר שלך.`,
   },
   sound: {
     title: 'צלילים',
