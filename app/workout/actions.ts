@@ -56,7 +56,7 @@ export async function startWorkout(formData?: FormData) {
 
   const { locale, t } = await getI18n();
   const short = formData?.get('short') === '1';
-  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), { short, locationId: await todaysLocation(user.id) });
+  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), { short, locationId: await todaysLocation(user.id), language: locale === 'he' ? 'he' : 'en' });
   redirect(`/workout/${id}`);
 }
 

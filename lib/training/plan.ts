@@ -16,6 +16,7 @@ import { weekStart } from '@/lib/progress';
 import {
   LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, daysSince, goalsForToday, nextStage, plannedSets, restedMuscles, shortSets,
 } from '@/lib/training/rules';
+import { aiEnabled, generateAiPlan } from '@/lib/training/generator/ai';
 import type { BodyArea, Exercise, Feedback, ProgressionStage, UserGoal } from '@/types';
 
 export type FitContext = { equipment: string[] | null; frozen: BodyArea[] };
@@ -145,6 +146,8 @@ export type PlanOptions = {
   short?: boolean;
   /** Train at this place instead of the default one. */
   locationId?: string | null;
+  /** Language of the AI explanation line. */
+  language?: 'he' | 'en';
 };
 
 /**
@@ -237,21 +240,52 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   }
 
   const explanation = notes.length > 0 ? notes.join(' ') : (history.length > 0 ? texts.keep : texts.first);
-  return { rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen };
+  return {
+    rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen,
+    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak,
+  };
 }
 
 /** Creates today's workout for the user (status in_progress) and returns its id. */
 export async function createWorkout(
   userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {},
 ): Promise<string> {
-  const { rows, explanation, locationId } = await planWorkout(userId, texts, exName, opts);
+  const plan = await planWorkout(userId, texts, exName, opts);
+  const { locationId } = plan;
+  let { rows, explanation } = plan;
+  let generator: 'rules' | 'ai' = 'rules';
+
+  // The AI may tune the rules plan inside its limits; anything else keeps the rules plan.
+  if (rows.length > 0 && await aiEnabled(userId)) {
+    const ai = await generateAiPlan({
+      language: opts.language ?? 'en',
+      short: Boolean(opts.short),
+      rulesNote: explanation,
+      daysSinceLastWorkout: plan.daysSinceLast,
+      candidates: rows.map((r) => {
+        const last = plan.longBreak ? null : plan.lasts.get(r.exercise.id) ?? null;
+        return {
+          exerciseId: r.exercise.id, min: r.stage.target_min, max: r.stage.target_max,
+          maxSets: r.sets, rulesSets: r.sets, rulesValue: r.planned,
+          name: r.exercise.name, goal: r.goalId, measure: r.exercise.measure_type,
+          lastValues: last?.values ?? [], lastFeedback: last?.feedback ?? last?.workoutFeedback ?? null,
+        };
+      }),
+    });
+    if (ai) {
+      const byId = new Map(rows.map((r) => [r.exercise.id, r]));
+      rows = ai.rows.map((a) => ({ ...byId.get(a.exerciseId)!, sets: a.sets, planned: a.value }));
+      explanation = ai.explanation;
+      generator = 'ai';
+    }
+  }
 
   const today = new Date().toISOString().slice(0, 10);
   const { data: workout, error } = await supabaseAdmin
     .from('workouts')
     .insert({
       user_id: userId, scheduled_date: today, status: 'in_progress', started_at: new Date().toISOString(),
-      location_id: locationId, generator: 'rules', explanation,
+      location_id: locationId, generator, explanation,
     })
     .select('id')
     .single();
