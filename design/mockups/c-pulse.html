@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+body { background: #0a0a0a; color: #f5f5f5; }
+.phone { background: #000; color: #f5f5f5; border-color:#1c1c1c; }
+.lime { color: #c6ff3d; }
+.muted { color:#7a7a7a; font-size:13px; }
+.tile { background:#111; border-radius:24px; padding:16px; }
+.ringwrap { position:relative; width:200px; height:200px; margin:0 auto; }
+.ringwrap .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.go { margin-top:auto; height:70px; border-radius:35px; background:#c6ff3d; color:#000; display:flex; align-items:center; justify-content:space-between; padding:0 8px 0 26px; font-size:20px; font-weight:900; }
+.go i { width:54px; height:54px; border-radius:50%; background:#000; display:grid; place-items:center; }
+.week { display:flex; justify-content:space-between; } .week div { text-align:center; font-size:11px; color:#666; }
+.week b { display:block; width:30px; height:30px; border-radius:50%; margin-bottom:4px; border:2px solid #222; }
+.week b.done { background:#c6ff3d; border-color:#c6ff3d; } .week b.now { border-color:#c6ff3d; }
+.seg { display:flex; gap:4px; } .seg i { flex:1; height:4px; border-radius:2px; background:#222; } .seg i.on { background:#c6ff3d; }
+.pad { display:grid; grid-template-columns: repeat(5,1fr); gap:8px; }
+.pad div { height:52px; border-radius:16px; background:#151515; display:grid; place-items:center; font-family:'Barlow Condensed'; font-size:24px; font-weight:700; color:#888; }
+.pad div.sel { background:#c6ff3d; color:#000; }
+.spark { height:60px; }
+.g2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.g2 .tile { padding:14px; } .g2 .num { font-size:34px; line-height:1; }
+</style></head><body>
+<div class="board">
+  <div class="board-head">
+    <div>
+      <div class="board-title">ג · PULSE</div>
+      <div class="board-sub">מינימליסטי, שחור, צבע אחד חומצי. כמו שעון ספורט יוקרתי: מספרים גדולים וטבעות שנסגרות. ההתמכרות באה מ"לסגור את הטבעת" ומלראות את הגרף עולה, לא מנקודות.</div>
+    </div>
+    <div class="board-tag">DIRECTION C</div>
+  </div>
+  <div class="phones">
+    <div class="col"><div class="phone"><div class="status"><span>9:41</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="between"><div style="font-size:26px;font-weight:900">היום</div><div class="muted">יום ו׳ · 23.11</div></div>
+        <div class="ringwrap">
+          <svg width="200" height="200" viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="88" fill="none" stroke="#1a1a1a" stroke-width="16"/>
+            <circle cx="100" cy="100" r="88" fill="none" stroke="#c6ff3d" stroke-width="16" stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="150" transform="rotate(-90 100 100)"/>
+            <circle cx="100" cy="100" r="64" fill="none" stroke="#1a1a1a" stroke-width="10"/>
+            <circle cx="100" cy="100" r="64" fill="none" stroke="#f5f5f5" stroke-width="10" stroke-linecap="round" stroke-dasharray="402" stroke-dashoffset="200" transform="rotate(-90 100 100)"/>
+          </svg>
+          <div class="c"><div class="num" style="font-size:46px;line-height:1">3/4</div><div class="muted">אימונים השבוע</div></div>
+        </div>
+        <div class="week"><div><b class="done"></b>א</div><div><b class="done"></b>ב</div><div><b></b>ג</div><div><b class="done"></b>ד</div><div><b></b>ה</div><div><b class="now"></b>ו</div><div><b></b>ש</div></div>
+        <div class="tile">
+          <div class="muted">האימון הבא</div>
+          <div style="font-size:22px;font-weight:900;margin:2px 0 8px">משיכה · שלב 4</div>
+          <div class="row" style="gap:18px">
+            <div><div class="num" style="font-size:26px">35′</div><div class="muted">זמן</div></div>
+            <div><div class="num" style="font-size:26px">9</div><div class="muted">סטים</div></div>
+            <div><div class="num lime" style="font-size:26px" dir="ltr">+1</div><div class="muted">חזרה מהפעם הקודמת</div></div>
+          </div>
+        </div>
+        <div class="go">סגור את הטבעת<i><svg width="20" height="20" viewBox="0 0 24 24" fill="#c6ff3d"><path d="M16 4L5 12l11 8z"/></svg></i></div>
+      </div></div>
+      <div class="cap">מסך היום: טבעת שבועית שחסרה לה חתיכה אחת. הכפתור אומר בדיוק מה ירוויחו.</div></div>
+
+    <div class="col"><div class="phone"><div class="status"><span>10:04</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="between"><div><div class="muted">סט 2 · מתח רחב</div><div style="font-size:15px;font-weight:700;margin-top:2px">יעד 6–8</div></div><div class="num" style="font-size:22px;color:#888">01:32</div></div>
+        <div style="text-align:center;margin-top:20px"><div class="num lime" style="font-size:200px;line-height:.85">8</div><div class="muted" style="margin-top:6px">חזרות</div></div>
+        <div class="pad" style="margin-top:14px" dir="ltr"><div>5</div><div>6</div><div>7</div><div class="sel">8</div><div>9</div></div>
+        <div class="tile row" style="justify-content:space-between;padding:12px 16px"><span class="muted">בפעם הקודמת</span><span class="num" style="font-size:22px">7 · 7 · 6</span></div>
+        <div class="go" style="justify-content:center;padding:0">סיימתי סט</div>
+      </div></div>
+      <div class="cap">באמצע אימון: בחירת מספר בהקשה אחת מתוך הטווח, והשוואה שקטה לפעם הקודמת.</div></div>
+
+    <div class="col"><div class="phone"><div class="status"><span>10:29</span><span>●●● ▮</span></div>
+      <div class="scr">
+        <div class="ringwrap" style="width:170px;height:170px;margin-top:10px">
+          <svg width="170" height="170" viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="none" stroke="#c6ff3d" stroke-width="16"/></svg>
+          <div class="c"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#c6ff3d" stroke-width="3" stroke-linecap="round"><path d="M5 12l5 5L20 7"/></svg></div>
+        </div>
+        <div style="text-align:center"><div style="font-size:26px;font-weight:900">הטבעת נסגרה</div><div class="muted">4 מתוך 4 השבוע · שבוע שלישי ברצף</div></div>
+        <div class="g2">
+          <div class="tile"><div class="num lime" dir="ltr" style="text-align:right">+12%</div><div class="muted">נפח מול שבוע שעבר</div></div>
+          <div class="tile"><div class="num">22</div><div class="muted">חזרות מתח היום</div></div>
+        </div>
+        <div class="tile">
+          <div class="between"><span class="muted">מתח · 8 שבועות</span><span class="num lime" style="font-size:18px">שיא 8</span></div>
+          <svg class="spark" width="100%" viewBox="0 0 280 60" preserveAspectRatio="none"><polyline points="0,52 40,48 80,44 120,40 160,36 200,30 240,22 280,10" fill="none" stroke="#c6ff3d" stroke-width="3"/><circle cx="280" cy="10" r="5" fill="#c6ff3d"/></svg>
+        </div>
+        <div class="go" style="justify-content:center;padding:0;background:#151515;color:#f5f5f5">סיום</div>
+      </div></div>
+      <div class="cap">סוף אימון: הטבעת נסגרת, מספר אחד של התקדמות, וקו שעולה לאורך שבועות.</div></div>
+  </div>
+</div>
+</body></html>
