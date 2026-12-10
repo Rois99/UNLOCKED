@@ -14,10 +14,10 @@ import { loadHistory, loadWeekPlan } from '@/lib/training/history';
 import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { weekStart } from '@/lib/progress';
 import {
-  LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, daysSince, goalsForToday, nextStage, plannedSets, plannedValue, restedMuscles, shortSets,
+  LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, accessoryBudget, accessoryValue, daysSince, pickAccessories, goalsForToday, nextStage, plannedSets, plannedValue, restedMuscles, shortSets,
 } from '@/lib/training/rules';
 import { aiEnabled, generateAiPlan } from '@/lib/training/generator/ai';
-import type { BodyArea, Exercise, Feedback, ProgressionStage, UserGoal } from '@/types';
+import type { BodyArea, Exercise, ExerciseRole, Feedback, GoalAccessory, ProgressionStage, UserGoal } from '@/types';
 
 export type FitContext = { equipment: string[] | null; frozen: BodyArea[] };
 
@@ -45,13 +45,35 @@ export async function loadFitContext(userId: string, locationId?: string | null)
 
 /** Goals' stages and every exercise. Small static tables; read once per request. */
 export const loadContent = cache(async () => {
-  const [{ data: stages }, { data: exercises }] = await Promise.all([
+  const [{ data: stages }, { data: exercises }, { data: accessories }] = await Promise.all([
     supabaseAdmin.from('progression_stages').select('*'),
     supabaseAdmin.from('exercises').select('*'),
+    // Empty (error) before the accessories migration has run: workouts are then main exercises only.
+    supabaseAdmin.from('goal_accessories').select('*'),
   ]);
   const exById = new Map((exercises ?? []).map((e) => [e.id as string, e as Exercise]));
-  return { stages: (stages ?? []) as ProgressionStage[], exById };
+  return {
+    stages: (stages ?? []) as ProgressionStage[], exById,
+    accessories: ((accessories ?? []) as GoalAccessory[]).map((a) => ({ ...a, scale: a.scale === null ? null : Number(a.scale) })),
+  };
 });
+
+/**
+ * Accessories of a goal open to the user now (stage, today's main value,
+ * equipment, frozen areas). mainPlanned undefined skips the main-value gates.
+ */
+export function openAccessories(
+  goalId: string, stage: number, mainPlanned: number | null | undefined,
+  accessories: GoalAccessory[], exById: Map<string, Exercise>, ctx: FitContext,
+) {
+  return accessories.filter((a) => {
+    const ex = exById.get(a.exercise_id);
+    return a.goal_id === goalId && ex && fits(ex, ctx)
+      && stage >= a.min_stage && (a.max_stage === null || stage <= a.max_stage)
+      && (mainPlanned === undefined || a.min_main === null || (mainPlanned ?? 0) >= a.min_main)
+      && (mainPlanned === undefined || a.max_main === null || mainPlanned === null || mainPlanned < a.max_main);
+  });
+}
 
 type LastPerformance = {
   values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null;
@@ -140,7 +162,7 @@ export type PlanTexts = {
   rotation:    (goals: string) => string;
 };
 
-export type PlannedRow = { exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number; sets: number };
+export type PlannedRow = { exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number; sets: number; role: ExerciseRole };
 
 export type PlanOptions = {
   /** The short version: fewer exercises, one set less each. */
@@ -241,8 +263,50 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     if (pick.lowered) notes.push(texts.lowerStage(exName(pick.exercise)));
     // Past the last stage's maximum the range shown in the workout grows with the plan.
     const stage = value > pick.stage.target_max ? { ...pick.stage, target_max: value } : pick.stage;
-    return { exercise: pick.exercise, goalId: pick.goal.goal_id, stage, planned: value, sets };
+    return { exercise: pick.exercise, goalId: pick.goal.goal_id, stage, planned: value, sets, role: 'main' as const };
   });
+
+  // 5. Accessories: variations and support work for today's goals, rotating
+  //    between workouts, as many as the session length allows.
+  const lastDone = new Map<string, number>();
+  for (const w of history) for (const e of w.exercises) lastDone.set(e.exerciseId, Date.parse(w.finishedAt));
+  const setsByMuscle = new Map<string, number>();
+  for (const r of rows) setsByMuscle.set(r.exercise.primary_muscle, (setsByMuscle.get(r.exercise.primary_muscle) ?? 0) + r.sets);
+  const mainIds = new Set(rows.map((r) => r.exercise.id));
+  const accByKey = new Map<string, GoalAccessory>();
+  const options = picks.flatMap((p) => {
+    const main = rows.find((r) => r.goalId === p.goal.goal_id);
+    return openAccessories(p.goal.goal_id, p.goal.current_stage, main?.planned ?? null, content.accessories, content.exById, fit.ctx)
+      .filter((a) => !mainIds.has(a.exercise_id) && !rest.has(content.exById.get(a.exercise_id)!.primary_muscle))
+      .map((a) => {
+        accByKey.set(`${a.goal_id}:${a.exercise_id}`, a);
+        return {
+          key: a.exercise_id, goal: a.goal_id, muscle: content.exById.get(a.exercise_id)!.primary_muscle,
+          sets: a.sets, lastDoneAt: lastDone.get(a.exercise_id) ?? null, sortOrder: a.sort_order,
+        };
+      });
+  });
+  const chosen = pickAccessories(picks.map((p) => p.goal.goal_id), options, accessoryBudget(week.minutes), setsByMuscle);
+  const accLasts = await lastPerformances(userId, chosen.map((c) => c.key));
+  for (const c of chosen) {
+    const a = accByKey.get(`${c.goal}:${c.key}`)!;
+    const exercise = content.exById.get(a.exercise_id)!;
+    const main = rows.find((r) => r.goalId === a.goal_id);
+    const last = longBreak ? null : accLasts.get(a.exercise_id) ?? null;
+    const sameMeasure = main && main.exercise.measure_type.startsWith('reps') === exercise.measure_type.startsWith('reps');
+    const planned = accessoryValue({
+      last: last ? Math.max(...last.values) : null,
+      feltEasy: Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy')),
+      mainPlanned: sameMeasure ? main.planned : null, scale: a.scale, range: a,
+    });
+    let sets = plannedSets(a.sets, last?.hardInARow ?? 0);
+    if (longBreak) sets = shortSets(sets);
+    const stage: ProgressionStage = {
+      goal_id: a.goal_id, stage: 0, exercise_id: a.exercise_id, sets: a.sets, target_min: a.target_min,
+      target_max: a.target_max, rest_seconds: a.rest_seconds, advance_rule: null, regress_rule: null, notes: null,
+    };
+    rows.push({ exercise, goalId: a.goal_id, stage, planned, sets, role: 'accessory' });
+  }
 
   if (opts.short) {
     rows = rows.slice(0, SHORT_MAX_EXERCISES).map((r) => ({ ...r, sets: shortSets(r.sets) }));
@@ -302,7 +366,7 @@ export async function createWorkout(
   if (error || !workout) throw new Error(error?.message ?? 'Could not create workout');
 
   // Exercises in parallel: one round trip instead of one per exercise.
-  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, { ...r.stage, sets: r.sets }, r.planned)));
+  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, { ...r.stage, sets: r.sets }, r.planned, undefined, r.role)));
   return workout.id as string;
 }
 
@@ -310,7 +374,7 @@ export async function createWorkout(
 export async function insertExercise(
   workoutId: string, position: number, exerciseId: string, goalId: string | null,
   stage: Pick<ProgressionStage, 'sets' | 'target_min' | 'target_max' | 'rest_seconds'>, planned: number,
-  replacesId?: string,
+  replacesId?: string, role: ExerciseRole = 'main',
 ) {
   const { data: we, error } = await supabaseAdmin
     .from('workout_exercises')
@@ -318,6 +382,8 @@ export async function insertExercise(
       workout_id: workoutId, position, exercise_id: exerciseId, goal_id: goalId,
       planned_sets: stage.sets, target_min: stage.target_min, target_max: stage.target_max,
       rest_seconds: stage.rest_seconds, replaces_id: replacesId ?? null,
+      // Only accessories name their role, so main rows save before the accessories migration too.
+      ...(role === 'accessory' ? { role } : {}),
     })
     .select('id')
     .single();
@@ -351,7 +417,7 @@ export async function applyProgression(userId: string, workoutId: string) {
 
   for (const we of exercises ?? []) {
     const goal = (goals ?? []).find((g) => g.goal_id === we.goal_id) as UserGoal | undefined;
-    if (!goal || changes.has(goal.id)) continue;
+    if (!goal || changes.has(goal.id) || we.role === 'accessory') continue;
     const stage = content.stages.find((s) => s.goal_id === goal.goal_id && s.exercise_id === we.exercise_id);
     if (!stage || stage.stage !== goal.current_stage) continue;
 

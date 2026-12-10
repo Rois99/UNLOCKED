@@ -47,6 +47,8 @@ export const screensEn = {
     exit:        'Leave workout',
     exerciseOf:  (a: number, b: number) => `Exercise ${a} of ${b}`,
     track:       (goal: string, stage: number | null) => (stage ? `${goal} track · stage ${stage}` : `${goal} track`),
+    accessoryTrack: (goal: string) => `${goal} track · accessory`,
+    whyAccessory: 'An accessory: a variation or support exercise that rotates between workouts, so your goal gets stronger from more angles.',
     why:         'Why this exercise?',
     whyBody:     (stage: number | null) =>
       stage ? `It’s stage ${stage} of your track: the step that builds toward your goal with the equipment you have.` : 'It builds toward your goal with the equipment you have.',
@@ -302,6 +304,8 @@ export const screensHe: ScreensDictionary = {
     exit:        'יציאה מהאימון',
     exerciseOf:  (a, b) => `תרגיל ${a} מתוך ${b}`,
     track:       (goal, stage) => (stage ? `מסלול ${goal} · שלב ${stage}` : `מסלול ${goal}`),
+    accessoryTrack: (goal) => `מסלול ${goal} · תרגיל עזר`,
+    whyAccessory: 'תרגיל עזר: וריאציה או תרגיל תומך שמתחלף בין אימונים, כדי שהיעד שלך יתחזק מכמה כיוונים.',
     why:         'למה התרגיל הזה?',
     whyBody:     (stage) => (stage ? `זה שלב ${stage} במסלול שלך: הצעד שבונה אותך ליעד עם הציוד שיש לך.` : 'הוא בונה אותך ליעד עם הציוד שיש לך.'),
     set:         (n) => `סט ${n}`,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   daysSince, goalFrequency, goalsForToday, nextAttemptAllowed, nextStage, parseLocationCookie, plannedSets,
-  plannedValue, restedMuscles, shortSets, shouldAskImprovement, hasBackToBack, spreadDays, moveDay, suggestWeek, weekBalance,
+  accessoryBudget, accessoryValue, pickAccessories, plannedValue, restedMuscles, shortSets, shouldAskImprovement, hasBackToBack, spreadDays, moveDay, suggestWeek, weekBalance,
 } from '@/lib/training/rules';
 
 const goals = [
@@ -149,5 +149,46 @@ describe('plannedValue', () => {
   it('never goes below the stage minimum', () => {
     expect(plannedValue({ last: 1, feltEasy: false, baseline: null, stage: mid, isTop: false })).toBe(3);
     expect(plannedValue({ last: null, feltEasy: false, baseline: 2, stage: mid, isTop: false })).toBe(3);
+  });
+});
+
+describe('pickAccessories', () => {
+  const o = (key: string, goal: string, muscle: string, lastDoneAt: number | null, sortOrder: number, sets = 3) =>
+    ({ key, goal, muscle, sets, lastDoneAt, sortOrder });
+  const opts = [
+    o('chinup', 'pullups', 'lats', 300, 1), o('wide', 'pullups', 'lats', null, 2), o('leg_raise', 'pullups', 'abs', 100, 3),
+    o('bar_dip', 'dips', 'triceps', null, 4), o('l_sit', 'dips', 'abs', 200, 5),
+  ];
+  it('takes turns between goals, least recently done first', () => {
+    expect(pickAccessories(['pullups', 'dips'], opts, 3, new Map()).map((x) => x.key)).toEqual(['wide', 'bar_dip', 'leg_raise']);
+  });
+  it('rotates: what was just done goes last', () => {
+    expect(pickAccessories(['pullups'], opts, 3, new Map()).map((x) => x.key)).toEqual(['wide', 'leg_raise', 'chinup']);
+  });
+  it('keeps a primary muscle within 10 sets', () => {
+    const picked = pickAccessories(['pullups'], opts, 3, new Map([['lats', 6]]));
+    expect(picked.map((x) => x.key)).toEqual(['wide', 'leg_raise']);
+  });
+  it('fills the budget from the goals that still have options', () => {
+    expect(pickAccessories(['dips', 'pullups'], opts.filter((x) => x.goal === 'pullups'), 2, new Map()).map((x) => x.key)).toEqual(['wide', 'leg_raise']);
+    expect(pickAccessories(['pullups'], [], 2, new Map())).toEqual([]);
+  });
+});
+
+describe('accessoryBudget / accessoryValue', () => {
+  it('more accessories in longer sessions', () => {
+    expect([30, 45, 60].map(accessoryBudget)).toEqual([1, 2, 3]);
+    expect(accessoryBudget(null)).toBe(2);
+  });
+  it('first time: a share of today\'s main value, inside the range', () => {
+    const range = { target_min: 2, target_max: 15 };
+    expect(accessoryValue({ last: null, feltEasy: false, mainPlanned: 10, scale: 0.75, range })).toBe(8);
+    expect(accessoryValue({ last: null, feltEasy: false, mainPlanned: 40, scale: 1, range })).toBe(15);
+    expect(accessoryValue({ last: null, feltEasy: false, mainPlanned: null, scale: 1, range })).toBe(2);
+  });
+  it('then builds on its own last session, capped at the range', () => {
+    const range = { target_min: 2, target_max: 15 };
+    expect(accessoryValue({ last: 9, feltEasy: true, mainPlanned: 10, scale: 0.5, range })).toBe(10);
+    expect(accessoryValue({ last: 15, feltEasy: true, mainPlanned: 10, scale: 0.5, range })).toBe(15);
   });
 });

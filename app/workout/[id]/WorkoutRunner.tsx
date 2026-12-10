@@ -17,12 +17,13 @@ export type RunnerExercise = {
   bodyAreas:    BodyArea[];
   measure:      MeasureType;
   stage:        number | null;
+  accessory:    boolean;
   status:       ExerciseStatus;
   restSeconds:  number;
   sets:         { id: string; number: number; planned: number; actual: number | null }[];
   lastBest:     number | null;   // best set last time
   bestEver:     number | null;   // best set in any earlier workout
-  alternatives: { exerciseId: string; name: string; stage: number }[];
+  alternatives: { exerciseId: string; name: string; stage: number | null }[];
 };
 
 interface Props {
@@ -129,13 +130,13 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
       {current && nextSet ? (
         <>
           <section className="px-[18px] pt-[22px]">
-            <div className="text-xs text-muted">{r.track(current.track, current.stage)}</div>
+            <div className="text-xs text-muted">{current.accessory ? r.accessoryTrack(current.track) : r.track(current.track, current.stage)}</div>
             <h1 className="mt-0.5 text-[40px] font-black leading-none">{current.name}</h1>
             {current.standard && <p className="mt-2 text-sm leading-normal text-soft">{current.standard}</p>}
             <details className="group mt-1">
               <summary className="inline-block cursor-pointer list-none text-xs font-bold text-ember-2 hover:text-ember-3">{r.why}</summary>
               <p className="mt-1.5 rounded-xl bg-surface px-3 py-2.5 text-[13px] leading-normal text-soft">
-                {r.whyBody(current.stage)}{current.tips && <> {current.tips}</>}
+                {current.accessory ? r.whyAccessory : r.whyBody(current.stage)}{current.tips && <> {current.tips}</>}
               </p>
             </details>
           </section>
@@ -331,7 +332,7 @@ function SwapSheet({ t, exercise, pending, onClose, onSwap }: {
   const [reason, setReason] = useState<SwapReason>('no_equipment');
   // "Too hard" only offers easier stages; other reasons allow the same stage.
   const options = useMemo(
-    () => exercise.alternatives.filter((a) => reason !== 'too_hard' || exercise.stage === null || a.stage < exercise.stage),
+    () => exercise.alternatives.filter((a) => reason !== 'too_hard' || exercise.stage === null || a.stage === null || a.stage < exercise.stage),
     [exercise, reason],
   );
   const [choice, setChoice] = useState<string | null>(null);
@@ -345,7 +346,7 @@ function SwapSheet({ t, exercise, pending, onClose, onSwap }: {
           <Chip key={x} active={reason === x} onClick={() => setReason(x)}>{t.swapReasons[x]}</Chip>
         ))}
       </div>
-      <p className="text-xs text-muted">{t.alternatives}</p>
+      <p className="text-xs text-muted">{exercise.accessory ? t.accessoryAlternatives : t.alternatives}</p>
       {options.length === 0 ? (
         <p className="text-sm text-soft">{t.noAlternatives}</p>
       ) : (
@@ -355,7 +356,7 @@ function SwapSheet({ t, exercise, pending, onClose, onSwap }: {
               className={`flex min-h-12 w-full items-center justify-between rounded-xl border px-3.5 text-sm ${
                 picked?.exerciseId === o.exerciseId ? 'border-ember bg-ember-bg text-paper' : 'border-line-2 text-soft'}`}>
               <span>{o.name}</span>
-              <span className="text-xs text-muted">{t.stage(o.stage)}</span>
+              {o.stage !== null && <span className="text-xs text-muted">{t.stage(o.stage)}</span>}
             </button>
           ))}
         </div>

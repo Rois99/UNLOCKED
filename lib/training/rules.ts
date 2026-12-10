@@ -92,6 +92,65 @@ export function plannedValue(o: {
   return o.isTop ? Math.min(value, 999) : Math.min(value, o.stage.target_max);
 }
 
+/** Accessory exercises per workout by session length (the framework's "עזר" section). */
+export const ACCESSORIES_BY_MINUTES: Record<number, number> = { 30: 1, 45: 2, 60: 3 };
+export function accessoryBudget(minutes: number | null | undefined): number {
+  return ACCESSORIES_BY_MINUTES[minutes ?? 45] ?? 2;
+}
+
+/** Most sets one primary muscle gets in a session (framework "כללי עומס"). */
+export const MAX_SETS_PER_MUSCLE = 10;
+
+export type AccessoryOption = {
+  key: string; goal: string; muscle: string; sets: number;
+  /** When it was last done (ms), or null if never: the oldest goes first, so they rotate. */
+  lastDoneAt: number | null; sortOrder: number;
+};
+
+/**
+ * Which accessories today (pure). Goals take turns in priority order, each
+ * taking its least recently done option, until the budget is used. An option
+ * is skipped when its primary muscle would pass MAX_SETS_PER_MUSCLE.
+ */
+export function pickAccessories(
+  goals: string[], options: AccessoryOption[], budget: number, setsByMuscle: Map<string, number>,
+): AccessoryOption[] {
+  const load = new Map(setsByMuscle);
+  const byGoal = new Map(goals.map((g) => [g, options
+    .filter((o) => o.goal === g)
+    .sort((a, b) => (a.lastDoneAt ?? -Infinity) - (b.lastDoneAt ?? -Infinity) || a.sortOrder - b.sortOrder)]));
+  const picked: AccessoryOption[] = [];
+  let progress = true;
+  while (picked.length < budget && progress) {
+    progress = false;
+    for (const g of goals) {
+      if (picked.length >= budget) break;
+      const list = byGoal.get(g)!;
+      const i = list.findIndex((o) => !picked.some((p) => p.key === o.key) && (load.get(o.muscle) ?? 0) + o.sets <= MAX_SETS_PER_MUSCLE);
+      if (i < 0) continue;
+      const [o] = list.splice(i, 1);
+      picked.push(o);
+      load.set(o.muscle, (load.get(o.muscle) ?? 0) + o.sets);
+      progress = true;
+    }
+  }
+  return picked;
+}
+
+/**
+ * Planned value per set for an accessory (pure): from its last session like a
+ * main exercise; the first time, a share of today's main exercise for the same
+ * goal (scale), so a strong user does not start a variation at the bottom.
+ */
+export function accessoryValue(o: {
+  last: number | null; feltEasy: boolean; mainPlanned: number | null; scale: number | null;
+  range: { target_min: number; target_max: number };
+}): number {
+  if (o.last !== null) return plannedValue({ last: o.last, feltEasy: o.feltEasy, baseline: null, stage: o.range, isTop: false });
+  const v = o.scale && o.mainPlanned ? Math.round(o.mainPlanned * o.scale) : o.range.target_min;
+  return Math.min(Math.max(v, o.range.target_min), o.range.target_max);
+}
+
 /** The short version of a workout: one set less per exercise and at most two exercises. */
 export const SHORT_MAX_EXERCISES = 2;
 export function shortSets(sets: number): number {

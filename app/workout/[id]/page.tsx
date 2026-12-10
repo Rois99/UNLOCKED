@@ -3,7 +3,7 @@ import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
-import { fits, lastPerformances, loadContent, loadFitContext } from '@/lib/training/plan';
+import { fits, lastPerformances, loadContent, loadFitContext, openAccessories } from '@/lib/training/plan';
 import { bestSets, loadHistory } from '@/lib/training/history';
 import type { ExerciseStatus, MeasureType } from '@/types';
 import WorkoutRunner, { type RunnerExercise } from './WorkoutRunner';
@@ -21,7 +21,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   if (workout.status !== 'in_progress') redirect(`/workout/${id}/done`);
 
   const { locale, t } = await getI18n();
-  const [{ data: rows }, { stages, exById }, fit, { data: goals }, { data: goalNames }, history] = await Promise.all([
+  const [{ data: rows }, { stages, exById, accessories }, fit, { data: goals }, { data: goalNames }, history] = await Promise.all([
     supabaseAdmin.from('workout_exercises').select('*, workout_sets(*)').eq('workout_id', id).order('position'),
     loadContent(),
     loadFitContext(userId, workout.location_id),
@@ -42,13 +42,22 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
     const goalStage = goals?.find((g) => g.goal_id === row.goal_id)?.current_stage ?? 1;
     const last = lasts.get(row.exercise_id) ?? null;
 
-    const alternatives = stages
-      .filter((s) => s.goal_id === row.goal_id && s.stage <= goalStage && s.exercise_id !== row.exercise_id)
-      .sort((a, b) => b.stage - a.stage)
-      .flatMap((s) => {
-        const alt = exById.get(s.exercise_id);
-        return alt && fits(alt, fit.ctx) ? [{ exerciseId: alt.id, name: localName(alt, locale), stage: s.stage }] : [];
-      });
+    const accessory = row.role === 'accessory';
+    // Today's planned value of this goal's main exercise gates the harder accessories.
+    const main = (rows ?? []).find((r) => r.goal_id === row.goal_id && r.role !== 'accessory' && r.status !== 'swapped');
+    const mainPlanned = (main?.workout_sets as { planned_value: number | null }[] | undefined)?.[0]?.planned_value ?? null;
+    const taken = new Set((rows ?? []).filter((r) => r.status !== 'swapped').map((r) => r.exercise_id as string));
+    const alternatives: RunnerExercise['alternatives'] = accessory
+      ? openAccessories(row.goal_id, goalStage, mainPlanned, accessories, exById, fit.ctx)
+        .filter((a) => !taken.has(a.exercise_id))
+        .map((a) => ({ exerciseId: a.exercise_id, name: localName(exById.get(a.exercise_id)!, locale), stage: null }))
+      : stages
+        .filter((s) => s.goal_id === row.goal_id && s.stage <= goalStage && s.exercise_id !== row.exercise_id)
+        .sort((a, b) => b.stage - a.stage)
+        .flatMap((s) => {
+          const alt = exById.get(s.exercise_id);
+          return alt && fits(alt, fit.ctx) ? [{ exerciseId: alt.id, name: localName(alt, locale), stage: s.stage }] : [];
+        });
 
     exercises.push({
       id:          row.id,
@@ -58,7 +67,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       tips:        locale === 'en' ? ex.tips ?? '' : '',
       bodyAreas:   ex.body_areas,
       measure:     ex.measure_type as MeasureType,
-      stage:       stage?.stage ?? null,
+      stage:       accessory ? null : stage?.stage ?? null,
+      accessory,
       status:      row.status as ExerciseStatus,
       restSeconds: row.rest_seconds,
       sets: (row.workout_sets as { id: string; set_number: number; planned_value: number | null; actual_value: number | null }[])
