@@ -10,7 +10,7 @@
  */
 import { cache } from 'react';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { loadHistory, loadWeekPlan } from '@/lib/training/history';
+import { isoDate, loadHistory, loadWeekPlan } from '@/lib/training/history';
 import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { weekStart } from '@/lib/progress';
 import {
@@ -354,7 +354,7 @@ export async function createWorkout(
     }
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDate(new Date());
   const { data: workout, error } = await supabaseAdmin
     .from('workouts')
     .insert({

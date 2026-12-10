@@ -1,0 +1,93 @@
+/** Text for the public landing page and sign-in. Merged into the main dictionaries; `he` must have exactly the keys of `en`. */
+
+export const landingEn = {
+  landing: {
+    signIn:   'Sign in',
+    join:     'Start free',
+    kicker:   'Calisthenics, one skill at a time',
+    title:    'Train for the skill you want. Unlock it for real.',
+    body:     'A clear plan for today, built from your goals, your days and the equipment you have. Every set you save moves your muscles, your streak and your skill tree forward.',
+    cta:      'Build my plan',
+    have:     'Already training with us?',
+    stats: [
+      { value: '3', label: 'minutes to a plan' },
+      { value: '1', label: 'tap to save a set' },
+      { value: '0', label: 'guesswork' },
+    ],
+    howTitle: 'How it works',
+    steps: [
+      { title: 'Pick a goal',           body: 'Pull-ups, a handstand, a muscle-up. Take a short opening check and we start from where you really are.' },
+      { title: 'Train today’s workout', body: 'One exercise at a time, a big stepper and one tap per set. Rest timer, swaps and a pain button built in.' },
+      { title: 'Watch it add up',       body: 'Your avatar fills in with the muscles you trained. Weeks turn into a streak, streaks into embers.' },
+      { title: 'Unlock the skill',      body: 'When you are close, set an attempt day. Pass it and the skill opens on your tree, with a trophy to show.' },
+    ],
+    extrasTitle: 'More reasons to come back',
+    extras: [
+      { title: 'Training partner', body: 'A shared streak with one friend. A nudge when they have not trained yet.' },
+      { title: 'Commitment period', body: 'Choose 4 to 12 weeks up front. Every week you keep pays embers.' },
+      { title: 'Pauses, not guilt', body: 'Sick or travelling? Pause the period and your streak waits for you.' },
+    ],
+    finalTitle: 'Your first workout is three minutes away.',
+    heroTrophy: 'Pull-ups · 20',
+  },
+  login: {
+    title:    'Welcome back',
+    sub:      'Sign in to today’s workout.',
+    email:    'Email',
+    password: 'Password',
+    show:     'Show password',
+    hide:     'Hide password',
+    submit:   'Sign in',
+    loading:  'Signing in…',
+    wrong:    'Wrong email or password.',
+    newHere:  'New here?',
+    register: 'Create an account',
+    home:     'Back to home',
+  },
+};
+
+export const landingHe: typeof landingEn = {
+  landing: {
+    signIn:   'כניסה',
+    join:     'להתחיל בחינם',
+    kicker:   'קליסטניקס, סקיל אחד בכל פעם',
+    title:    'מתאמנים לסקיל שרוצים. פותחים אותו באמת.',
+    body:     'תוכנית ברורה להיום, שנבנית מהמטרות שלך, מהימים שלך ומהציוד שיש לך. כל סט ששומרים מקדם את השרירים, את הרצף ואת עץ הסקילים.',
+    cta:      'לבנות לי תוכנית',
+    have:     'כבר מתאמן איתנו?',
+    stats: [
+      { value: '3', label: 'דקות עד תוכנית' },
+      { value: '1', label: 'הקשה לשמירת סט' },
+      { value: '0', label: 'ניחושים' },
+    ],
+    howTitle: 'איך זה עובד',
+    steps: [
+      { title: 'בוחרים מטרה',         body: 'מתח, עמידת ידיים, עליית כוח. בדיקת פתיחה קצרה, ומתחילים בדיוק מאיפה שאתה נמצא.' },
+      { title: 'עושים את האימון של היום', body: 'תרגיל אחד בכל פעם, מונה גדול והקשה אחת לכל סט. טיימר מנוחה, החלפת תרגיל וכפתור כאב מובנים.' },
+      { title: 'רואים איך זה מצטבר',    body: 'האווטאר שלך מתמלא בשרירים שאימנת. שבועות הופכים לרצף, ורצף הופך לגחלים.' },
+      { title: 'פותחים את הסקיל',       body: 'כשאתה קרוב, קובעים יום ניסיון. עוברים, והסקיל נפתח בעץ עם גביע להראות.' },
+    ],
+    extrasTitle: 'עוד סיבות לחזור',
+    extras: [
+      { title: 'שותף אימון',     body: 'רצף משותף עם חבר אחד, ודחיפה קטנה כשהוא עוד לא התאמן.' },
+      { title: 'תקופת התחייבות', body: 'בוחרים מראש 4 עד 12 שבועות. כל שבוע שעומדים בו שווה גחלים.' },
+      { title: 'הקפאה בלי אשמה',  body: 'חולה או בטיסה? מקפיאים את התקופה, והרצף מחכה לך.' },
+    ],
+    finalTitle: 'האימון הראשון שלך במרחק שלוש דקות.',
+    heroTrophy: 'מתח · 20',
+  },
+  login: {
+    title:    'ברוך שובך',
+    sub:      'נכנסים לאימון של היום.',
+    email:    'אימייל',
+    password: 'סיסמה',
+    show:     'הצג סיסמה',
+    hide:     'הסתר סיסמה',
+    submit:   'כניסה',
+    loading:  'נכנס…',
+    wrong:    'האימייל או הסיסמה לא נכונים.',
+    newHere:  'חדש כאן?',
+    register: 'יצירת חשבון',
+    home:     'חזרה לדף הבית',
+  },
+};

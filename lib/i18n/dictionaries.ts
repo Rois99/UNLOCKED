@@ -6,6 +6,7 @@
 import { screensEn, screensHe } from './screens';
 import { featuresEn, featuresHe } from './features';
 import { funEn, funHe } from './fun';
+import { landingEn, landingHe } from './landing';
 
 export const LOCALES = ['he', 'en'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -285,6 +286,7 @@ const en = {
   ...screensEn,
   ...featuresEn,
   ...funEn,
+  ...landingEn,
 };
 
 export type Dictionary = typeof en;
@@ -564,6 +566,7 @@ const he: Dictionary = {
   ...screensHe,
   ...featuresHe,
   ...funHe,
+  ...landingHe,
 };
 
 export const dictionaries: Record<Locale, Dictionary> = { en, he };
