@@ -1,7 +1,10 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { BackLink } from '@/components/app/AppShell';
-import { PlayIcon, ShareIcon } from '@/components/ui/icons';
+import { ShareIcon } from '@/components/ui/icons';
+import ProofUpload from '@/components/proof/ProofUpload';
+import { latestProof } from '@/lib/proofs';
+import { deleteProof } from '../actions';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
@@ -22,11 +25,13 @@ export default async function TrophyPage({ params, searchParams }: {
   const { locale, t } = await getI18n();
   const tr = t.trophy;
 
-  const [{ data: owned }, { data: skill }, { data: children }] = await Promise.all([
+  const [{ data: owned }, { data: skill }, { data: children }, proof] = await Promise.all([
     supabaseAdmin.from('user_unlocked_skills').select('unlocked_at, verified_at').eq('user_id', userId).eq('skill_id', skillId).maybeSingle(),
     supabaseAdmin.from('skills').select('id, name, name_he, target_value, exercises(name, name_he)').eq('id', skillId).maybeSingle(),
     supabaseAdmin.from('skill_dependencies').select('skills!skill_dependencies_skill_id_fkey(id, name, name_he)').eq('prerequisite_id', skillId),
+    latestProof(userId, skillId),
   ]);
+  const pf = t.proof;
   if (!owned || !skill) notFound();
 
   const name = localName(skill, locale);
@@ -78,12 +83,25 @@ export default async function TrophyPage({ params, searchParams }: {
           )}
         </section>
 
-        <div className="relative mx-[18px] mt-3 flex h-[120px] items-end rounded-[14px] bg-raised p-2.5 text-xs text-muted">
-          <span>{tr.proofVideo} · {tr.noVideo}</span>
-          <span className="absolute start-1/2 top-9 flex size-12 -translate-x-1/2 items-center justify-center rounded-full bg-ink/75 rtl:translate-x-1/2" aria-hidden>
-            <PlayIcon className="text-paper/60" />
-          </span>
-        </div>
+        <section className="mx-[18px] mt-3 rounded-[14px] border border-line bg-surface p-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-[13px] font-extrabold">{tr.proofVideo}</h2>
+            {proof && <span className="text-[11px] text-muted">{pf.onlyYou}</span>}
+          </div>
+          {proof?.url ? (
+            <>
+              <video src={proof.url} controls playsInline preload="metadata" className="mt-2 aspect-video w-full rounded-lg bg-ink" />
+              <form action={deleteProof.bind(null, proof.id)} className="mt-1.5 text-end">
+                <button className="h-9 rounded-lg px-2 text-xs text-muted hover:text-danger">{pf.remove}</button>
+              </form>
+            </>
+          ) : (
+            <div className="mt-2">
+              <p className="mb-2 text-xs leading-normal text-muted">{pf.why}</p>
+              <ProofUpload skillId={skillId} labels={pf.upload} />
+            </div>
+          )}
+        </section>
 
         <section className="mx-[18px] mt-4">
           <h2 className="text-sm font-extrabold">{tr.opened}</h2>

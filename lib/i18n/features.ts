@@ -50,6 +50,24 @@ export const featuresEn = {
     confirm:    'Release',
     since:      (date: string) => `since ${date}`,
   },
+  proof: {
+    why:        'Add the video of your attempt. It is kept privately with the trophy; only you can see it.',
+    onlyYou:    'Only you can see it',
+    remove:     'Delete video',
+    upload: {
+      pick:     'Add proof video',
+      hint:     'MP4, MOV or WebM, up to 100 MB',
+      uploading: 'Uploading…',
+      done:     'Saved',
+      errors: {
+        type:   'Only MP4, MOV or WebM videos.',
+        size:   'The video is over 100 MB. Trim it and try again.',
+        skill:  'This trophy can’t take a video.',
+        server: 'Couldn’t start the upload. Try again.',
+        upload: 'The upload didn’t finish. Try again.',
+      },
+    },
+  },
   improveAsk: {
     title:      'Help us make the plans better?',
     body:       'Share your training data without anything that identifies you (no name, email or city). It helps build better plans for everyone. You can turn it off in settings any time.',
@@ -104,6 +122,24 @@ export const featuresHe: typeof featuresEn = {
     releaseWarn: 'מומלץ לשחרר רק אחרי התייעצות עם גורם מוסמך: רופא, פיזיותרפיסט או מאמן.',
     confirm:    'שחרור',
     since:      (date: string) => `מ-${date}`,
+  },
+  proof: {
+    why:        'הוסף את הסרטון של הניסיון. הוא נשמר באופן פרטי עם הגביע, ורק אתה יכול לראות אותו.',
+    onlyYou:    'רק אתה רואה',
+    remove:     'מחיקת הסרטון',
+    upload: {
+      pick:     'הוספת סרטון הוכחה',
+      hint:     'MP4, MOV או WebM, עד 100MB',
+      uploading: 'מעלה…',
+      done:     'נשמר',
+      errors: {
+        type:   'רק סרטוני MP4, MOV או WebM.',
+        size:   'הסרטון גדול מ-100MB. קצר אותו ונסה שוב.',
+        skill:  'אי אפשר לצרף סרטון לגביע הזה.',
+        server: 'לא הצלחנו להתחיל את ההעלאה. נסה שוב.',
+        upload: 'ההעלאה לא הסתיימה. נסה שוב.',
+      },
+    },
   },
   improveAsk: {
     title:      'לעזור לנו לשפר את התוכניות?',
