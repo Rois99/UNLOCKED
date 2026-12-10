@@ -160,7 +160,14 @@ describe('pickAccessories', () => {
     o('bar_dip', 'dips', 'triceps', null, 4), o('l_sit', 'dips', 'abs', 200, 5),
   ];
   it('takes turns between goals, least recently done first', () => {
-    expect(pickAccessories(['pullups', 'dips'], opts, 3, new Map()).map((x) => x.key)).toEqual(['wide', 'bar_dip', 'leg_raise']);
+    // dips' accessories were done longest ago (200 vs 300), so dips goes first.
+    expect(pickAccessories(['pullups', 'dips'], opts, 3, new Map()).map((x) => x.key)).toEqual(['bar_dip', 'wide', 'l_sit']);
+  });
+  it('rotates the goal that gets the accessory when the budget is short', () => {
+    const fresh = opts.map((x) => ({ ...x, lastDoneAt: null }));
+    expect(pickAccessories(['pullups', 'dips'], fresh, 1, new Map())[0].goal).toBe('pullups');   // priority on ties
+    const pullDone = fresh.map((x) => (x.key === 'chinup' ? { ...x, lastDoneAt: 500 } : x));
+    expect(pickAccessories(['pullups', 'dips'], pullDone, 1, new Map())[0].goal).toBe('dips');
   });
   it('rotates: what was just done goes last', () => {
     expect(pickAccessories(['pullups'], opts, 3, new Map()).map((x) => x.key)).toEqual(['wide', 'leg_raise', 'chinup']);

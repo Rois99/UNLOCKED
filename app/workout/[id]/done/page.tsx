@@ -67,10 +67,11 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
   });
   // Headline the goal exercise when it improved, else the biggest jump.
   const goalExercises = goals.map((g) => g.exerciseId);
-  const headline = [...prs].sort((a, b) =>
+  const ranked = [...prs].sort((a, b) =>
     (goalExercises.indexOf(a.exerciseId) === -1 ? 99 : goalExercises.indexOf(a.exerciseId))
     - (goalExercises.indexOf(b.exerciseId) === -1 ? 99 : goalExercises.indexOf(b.exerciseId))
-    || b.diff - a.diff)[0];
+    || b.diff - a.diff);
+  const [headline, ...otherPrs] = ranked;
 
   // Primary goal bar, with the attempt target marked in gold.
   const goal = goals.find((g) => g.target !== null && g.exerciseId !== null);
@@ -92,9 +93,22 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
                 <circle cx="46" cy="46" r="24" fill="#E2B55A" />
                 <path d="m46 32 4.2 8.6 9.4 1.2-6.9 6.5 1.8 9.4L46 53.2l-8.5 4.5 1.8-9.4-6.9-6.5 9.4-1.2z" fill="#0E0F11" />
               </svg>
-              <div className="mt-2.5 text-sm font-extrabold tracking-[.06em] text-gold">{dn.newPr}</div>
+              <div className={`mt-2.5 font-extrabold tracking-[.06em] text-gold ${otherPrs.length > 0 ? 'text-xl' : 'text-sm'}`}>
+                {otherPrs.length > 0 ? dn.newPrs(prs.length) : dn.newPr}
+              </div>
               <div className="num mt-1 text-[72px] leading-none">{headline.value}</div>
               <h1 className="mt-1 text-base font-bold">{dn.prLine(headline.name, headline.diff)}</h1>
+              {otherPrs.length > 0 && (
+                <ul className="mt-4 grid gap-2">
+                  {otherPrs.map((p) => (
+                    <li key={p.exerciseId} className="pop flex items-center gap-3 rounded-2xl border border-gold/40 bg-surface px-3.5 py-2.5 text-start">
+                      <span className="num text-[32px] leading-none text-gold">{p.value}</span>
+                      <span className="flex-1 text-sm font-bold">{p.name}</span>
+                      <span dir="ltr" className="text-xs font-bold text-gold-soft">{dn.morePr(p.diff)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           ) : (
             <>

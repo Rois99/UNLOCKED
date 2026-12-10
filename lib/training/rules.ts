@@ -108,14 +108,18 @@ export type AccessoryOption = {
 };
 
 /**
- * Which accessories today (pure). Goals take turns in priority order, each
- * taking its least recently done option, until the budget is used. An option
- * is skipped when its primary muscle would pass MAX_SETS_PER_MUSCLE.
+ * Which accessories today (pure). Goals take turns, each taking its least
+ * recently done option, until the budget is used. The goal whose accessories
+ * were done longest ago goes first (priority order on ties), so when the
+ * budget is smaller than today's goals, they rotate between workouts. An
+ * option is skipped when its primary muscle would pass MAX_SETS_PER_MUSCLE.
  */
 export function pickAccessories(
-  goals: string[], options: AccessoryOption[], budget: number, setsByMuscle: Map<string, number>,
+  goalsByPriority: string[], options: AccessoryOption[], budget: number, setsByMuscle: Map<string, number>,
 ): AccessoryOption[] {
   const load = new Map(setsByMuscle);
+  const lastOfGoal = (g: string) => Math.max(-Infinity, ...options.filter((o) => o.goal === g).map((o) => o.lastDoneAt ?? -Infinity));
+  const goals = [...goalsByPriority].sort((a, b) => lastOfGoal(a) - lastOfGoal(b));
   const byGoal = new Map(goals.map((g) => [g, options
     .filter((o) => o.goal === g)
     .sort((a, b) => (a.lastDoneAt ?? -Infinity) - (b.lastDoneAt ?? -Infinity) || a.sortOrder - b.sortOrder)]));

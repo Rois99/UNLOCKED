@@ -74,6 +74,8 @@ export const screensEn = {
 
   done: {
     newPr:       'New personal best',
+    newPrs:      (n: number) => `${n} personal bests broken!`,
+    morePr:      (diff: number) => `+${diff}`,
     prLine:      (ex: string, diff: number) => `${ex} · ${diff === 1 ? 'one more than ever' : `${diff} more than ever`}`,
     savedTitle:  'Workout saved',
     savedLine:   (done: number, total: number) => `${done} of ${total} exercises done`,
@@ -330,6 +332,8 @@ export const screensHe: ScreensDictionary = {
 
   done: {
     newPr:       'שיא אישי חדש',
+    newPrs:      (n) => `${n} שיאים נשברו!`,
+    morePr:      (diff) => `+${diff}`,
     prLine:      (ex, diff) => `${ex} · ${diff === 1 ? 'אחד יותר מאי פעם' : `${diff} יותר מאי פעם`}`,
     savedTitle:  'האימון נשמר',
     savedLine:   (done, total) => `${done} מתוך ${total} תרגילים`,
