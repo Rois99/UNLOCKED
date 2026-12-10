@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 const WEEK = 7 * DAY;
 
 export type Pause = { startsOn: string; endsOn: string };   // YYYY-MM-DD, inclusive
-export type PeriodInput = { startedOn: string; weeks: number; daysPerWeek: number };
+export type PeriodInput = { startedOn: string; weeks: number; daysPerWeek: number; bonusPauseDays?: number };
 
 /** e.g. 8 weeks = 56 days → up to 8 pause days. */
 export function maxPauseDays(weeks: number): number {
@@ -127,7 +127,7 @@ export function periodState(period: PeriodInput, pauses: Pause[], perWeek: numbe
     saved: Math.min(saved, period.weeks),
     pausedWeeks: paused,
     pauseDaysUsed: used,
-    pauseDaysLeft: Math.max(0, maxPauseDays(period.weeks) - used),
+    pauseDaysLeft: Math.max(0, maxPauseDays(period.weeks) + (period.bonusPauseDays ?? 0) - used),
     finished: closed >= period.weeks,
     endsOn: isoOf(end),
     pausedNow: isPausedOn(pauses, isoOf(now)),
@@ -138,5 +138,5 @@ export function periodState(period: PeriodInput, pauses: Pause[], perWeek: numbe
 export function canPause(period: PeriodInput, pauses: Pause[], next: Pause, today: string): boolean {
   if (next.startsOn < today || next.endsOn < next.startsOn) return false;
   if (pauses.some((p) => p.startsOn <= next.endsOn && next.startsOn <= p.endsOn)) return false;
-  return totalPauseDays(pauses) + pauseLength(next) <= maxPauseDays(period.weeks);
+  return totalPauseDays(pauses) + pauseLength(next) <= maxPauseDays(period.weeks) + (period.bonusPauseDays ?? 0);
 }

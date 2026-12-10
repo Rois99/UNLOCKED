@@ -6,6 +6,7 @@ import { isLocale } from '@/lib/i18n/dictionaries';
 import { EQUIPMENT_KEYS, SESSION_MINUTES } from '@/lib/onboarding';
 import type { BodyArea, Visibility } from '@/types';
 import LanguageSwitch from './LanguageSwitch';
+import SoundSwitch from './SoundSwitch';
 import {
   addPlace, deletePlace, freezeArea, makeDefaultPlace, releaseArea, savePlace, savePrivacy, saveSchedule,
   setImprovementConsent, signOut,
@@ -238,6 +239,12 @@ export default async function SettingsPage() {
         <div className="mt-3">
           <LanguageSwitch userId={userId} current={saved} labels={{ he: ts.hebrew, en: ts.english, error: ts.error }} />
         </div>
+      </section>
+
+      <section className={card}>
+        <h2 className="text-base font-extrabold">{t.sound.title}</h2>
+        <p className="mt-0.5 text-xs text-muted">{t.sound.body}</p>
+        <SoundSwitch labels={{ on: t.sound.on, off: t.sound.off }} />
       </section>
 
       <form action={signOut} className="mx-[18px] mt-6">

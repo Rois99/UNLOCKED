@@ -74,7 +74,81 @@ body {
 @keyframes rise { from { transform: translateY(100%) } to { transform: none } }
 .sheet-in { animation: rise .22s cubic-bezier(.2, .8, .3, 1) both; }
 
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes bump { 0% { transform: scale(1) } 35% { transform: scale(1.14) } 100% { transform: scale(1) } }
+@keyframes swap-in { from { opacity: 0; transform: translateY(18px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes fill-in { 0% { transform: scale(.92); background-color: var(--color-ember) } 100% { transform: none } }
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0) } 30% { transform: scale(1.06, .96) rotate(-2deg) } 60% { transform: scale(.97, 1.04) rotate(2deg) } }
+@keyframes float { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(255 107 26 / 0) } 50% { box-shadow: 0 0 0 6px rgb(255 107 26 / .14) } }
+@keyframes sweep { from { transform: translateX(-120%) skewX(-18deg) } to { transform: translateX(260%) skewX(-18deg) } }
+@keyframes confetti {
+  0%   { opacity: 1; transform: translate(0, 0) rotate(0) }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) }
+}
+@keyframes grow-x { from { transform: scaleX(0) } to { transform: none } }
+@keyframes coin-up { 0% { opacity: 0; transform: translateY(8px) scale(.7) } 25% { opacity: 1; transform: translateY(0) scale(1.1) } 100% { opacity: 0; transform: translateY(-34px) scale(1) } }
+
+/* Page entrance: the direct children of .stagger rise in one after another. */
+.stagger > * { animation: fade-up .5s cubic-bezier(.2, .8, .3, 1) both; }
+.stagger > :nth-child(2)  { animation-delay: .04s }
+.stagger > :nth-child(3)  { animation-delay: .08s }
+.stagger > :nth-child(4)  { animation-delay: .12s }
+.stagger > :nth-child(5)  { animation-delay: .16s }
+.stagger > :nth-child(6)  { animation-delay: .2s }
+.stagger > :nth-child(7)  { animation-delay: .24s }
+.stagger > :nth-child(8)  { animation-delay: .28s }
+.stagger > :nth-child(n+9) { animation-delay: .32s }
+
+.fade-up   { animation: fade-up .5s cubic-bezier(.2, .8, .3, 1) both; }
+.fade-in   { animation: fade-in .4s ease-out both; }
+.bump      { animation: bump .28s cubic-bezier(.3, .7, .4, 1.4); }
+.swap-in   { animation: swap-in .42s cubic-bezier(.2, .8, .3, 1) both; }
+.fill-in   { animation: fill-in .45s cubic-bezier(.2, .8, .3, 1.3); }
+.flicker   { animation: flicker 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.float     { animation: float 3.2s ease-in-out infinite; }
+.glow      { animation: glow 2.6s ease-in-out infinite; }
+.grow-x    { animation: grow-x .9s cubic-bezier(.2, .8, .3, 1) .25s both; }
+[dir='ltr'] .grow-x { transform-origin: left; } [dir='rtl'] .grow-x { transform-origin: right; }
+.aura { position: relative; isolation: isolate; }
+.aura::before {
+  content: ''; position: absolute; inset: -18% -30%; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(226 181 90 / .55), rgb(226 181 90 / .18) 55%, transparent);
+  animation: shine 3.2s ease-in-out infinite;
+}
+.coin-up   { animation: coin-up 1.6s ease-out both; }
+
+/* A slow light sweep across a call-to-action. */
+.sweep { position: relative; overflow: hidden; isolation: isolate; }
+.sweep::after {
+  content: ''; position: absolute; inset: 0 auto 0 0; width: 40%; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .28), transparent);
+  animation: sweep 3.6s ease-in-out 1.2s infinite;
+}
+
+/* Every button gives a little under the finger. */
+:where(button, [role='button'], a.press) { transition: transform .12s ease, background-color .15s, border-color .15s, color .15s, opacity .15s; }
+:where(button, [role='button'], a.press):not(:disabled):active { transform: scale(.97); }
+
+/* Cards rise into view while scrolling (no JavaScript; older browsers just show them). */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: fade-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 55%;
+  }
+}
+
+.confetti-piece {
+  position: absolute; top: 0; left: 50%; width: 8px; height: 12px; border-radius: 2px;
+  animation: confetti var(--dur, 1.6s) cubic-bezier(.15, .6, .35, 1) var(--delay, 0s) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pop, .shine, .sheet-in { animation: none; }
+  .pop, .shine, .sheet-in, .stagger > *, .fade-up, .fade-in, .bump, .swap-in, .fill-in,
+  .flicker, .float, .glow, .coin-up, .grow-x, .reveal, .sweep::after, .confetti-piece { animation: none !important; }
+  .confetti-piece { display: none; }
+  :where(button, [role='button'], a.press):active { transform: none; }
   html { scroll-behavior: auto; }
 }

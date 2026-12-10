@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import AppShell from '@/components/app/AppShell';
 import Avatar from '@/components/avatar/Avatar';
-import { CupIcon, FlameIcon, ForwardIcon, GearIcon, MedalIcon, PencilIcon } from '@/components/ui/icons';
+import { CupIcon, EmberCoinIcon, FlameIcon, ForwardIcon, GearIcon, MedalIcon, PencilIcon } from '@/components/ui/icons';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { calcAge, calcLevel } from '@/lib/skillUtils';
@@ -13,6 +13,7 @@ import { loadPeriod } from '@/lib/training/period';
 import { buildSeries, weeklySummary } from '@/lib/progress';
 import { loadPartnership } from '@/lib/social/partner';
 import { nowMs } from '@/lib/time';
+import { loadCoins } from '@/lib/coins/coins';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -59,6 +60,7 @@ export default async function ProfilePage() {
   const streak   = weeklySummary(finished, buildSeries(finished), plannedWeeks, new Date(), period.frozen).streak;
   const dateLocale = locale === 'he' ? 'he-IL' : 'en-GB';
   const look = parseLook(profile.avatar);
+  const coins = await loadCoins(userId);
 
   return (
     <AppShell active="profile" nav={t.nav}>
@@ -71,7 +73,7 @@ export default async function ProfilePage() {
 
       {/* ── Who ───────────────────────────────────────────────────── */}
       <section className="mx-[18px] mt-[18px] flex items-center gap-4 rounded-[20px] border border-line bg-surface p-4">
-        <Link href="/profile/avatar" className="w-[64px] flex-none" aria-label={t.progressScreen.editAvatar}>
+        <Link href="/profile/avatar" className={`w-[64px] flex-none ${coins.owned.has('aura') ? 'aura' : ''}`} aria-label={t.progressScreen.editAvatar}>
           <Avatar view="front" look={look} label={profile.username} />
         </Link>
         <div className="min-w-0 flex-1">
@@ -102,6 +104,15 @@ export default async function ProfilePage() {
         <Tile value={history.length} label={t.progressScreen.workouts} />
         <Tile value={trophies.length} label={tp.arsenal} />
       </section>
+
+      {coins.enabled && (
+        <Link href="/coins" className="press mx-[18px] mt-2 flex items-center gap-3 rounded-[14px] border border-gold-line bg-gold-bg px-3.5 py-3 hover:border-gold">
+          <EmberCoinIcon size={26} className="float flex-none" />
+          <span className="flex-1 text-sm font-extrabold">{t.coins.balance}</span>
+          <span className="num text-xl text-gold">{coins.balance}</span>
+          <ForwardIcon className="text-gold" />
+        </Link>
+      )}
 
       {/* ── Trophies ──────────────────────────────────────────────── */}
       <section className="mx-[18px] mt-3 rounded-[20px] border border-line bg-surface p-4">

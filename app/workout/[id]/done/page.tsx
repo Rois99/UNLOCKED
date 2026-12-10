@@ -11,6 +11,10 @@ import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { loadPartnership } from '@/lib/social/partner';
 import { CheckIcon, FlameTallIcon } from '@/components/ui/icons';
 import FeedbackForm from './FeedbackForm';
+import Celebrate from '@/components/fx/Celebrate';
+import CountUp from '@/components/fx/CountUp';
+import EarnedToast from '@/components/fx/EarnedToast';
+import { loadCoins } from '@/lib/coins/coins';
 import { shouldAskImprovement } from '@/lib/training/rules';
 import { answerImprovementAsk } from '@/app/workout/actions';
 
@@ -49,6 +53,8 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
     loadPeriod(userId),
     loadPlannedWeeks(userId),
   ]);
+  const coins = await loadCoins(userId);
+  const earned = coins.fresh.reduce((n, a) => n + a.amount, 0);
   const consented = !!consents?.improvement_consent_at && !consents.improvement_consent_revoked_at;
   const askImprove = shouldAskImprovement(history.length, consents?.improvement_asks ?? 0, consented);
   const rows = ((data ?? []) as unknown as Row[]).filter((r) => r.status !== 'swapped');
@@ -84,8 +90,9 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
 
   return (
     <div className="min-h-dvh bg-ink">
-      <main className="mx-auto max-w-[480px] pb-[calc(110px+env(safe-area-inset-bottom))]">
-        <section className="px-[18px] pt-[34px] text-center">
+      <main className="stagger relative mx-auto max-w-[480px] pb-[calc(110px+env(safe-area-inset-bottom))]">
+        <section className="relative px-[18px] pt-[34px] text-center">
+          <Celebrate sound={headline ? 'best' : 'finish'} count={headline ? 44 : 28} />
           {headline ? (
             <>
               <svg className="pop mx-auto block" width="92" height="92" viewBox="0 0 92 92" aria-hidden>
@@ -96,7 +103,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
               <div className={`mt-2.5 font-extrabold tracking-[.06em] text-gold ${otherPrs.length > 0 ? 'text-xl' : 'text-sm'}`}>
                 {otherPrs.length > 0 ? dn.newPrs(prs.length) : dn.newPr}
               </div>
-              <div className="num mt-1 text-[72px] leading-none">{headline.value}</div>
+              <CountUp value={headline.value} className="num mt-1 block text-[72px] leading-none" />
               <h1 className="mt-1 text-base font-bold">{dn.prLine(headline.name, headline.diff)}</h1>
               {otherPrs.length > 0 && (
                 <ul className="mt-4 grid gap-2">
@@ -142,6 +149,10 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
           </section>
         )}
 
+        {earned > 0 && (
+          <div className="mx-[18px] mt-2.5"><EarnedToast amount={earned} label={t.coins.earned(earned)} why={t.coins.earnedWhy} /></div>
+        )}
+
         <section className="mx-[18px] mt-2.5 grid grid-cols-3 gap-2 text-center">
           <Stat value={minutes} label={dn.minutes} />
           <Stat value={setCount} label={dn.sets} />
@@ -177,7 +188,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <div className="rounded-xl bg-surface p-2.5">
-      <div className="num text-lg">{value}</div>
+      <CountUp value={value} className="num block text-lg" />
       <div className="text-[11px] text-muted">{label}</div>
     </div>
   );
@@ -198,7 +209,7 @@ function GoalBar({ goal, attemptTarget, labels }: {
         <span className="text-muted">{labels.left(Math.max(0, target - best))}</span>
       </div>
       <div className="relative mt-2 h-2 rounded-lg bg-line-2">
-        <div className="h-full rounded-lg bg-paper" style={{ width: `${pct}%` }} />
+        <div className="grow-x h-full rounded-lg bg-paper" style={{ width: `${pct}%` }} />
         {mark !== null && <div className="absolute -top-1 h-4 w-[3px] rounded-sm bg-gold" style={{ insetInlineStart: `calc(${mark}% - 1.5px)` }} />}
       </div>
     </>

@@ -113,3 +113,14 @@ export function NavProgressIcon({ size = 22 }: P) {
 export function NavProfileIcon({ size = 22 }: P) {
   return <svg {...stroke(size, undefined)}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>;
 }
+
+/** An ember coin: a gold disc with a small flame. */
+export function EmberCoinIcon({ size = 18, className }: P) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+      <circle cx="12" cy="12" r="10.5" fill="#E2B55A" />
+      <circle cx="12" cy="12" r="8.2" fill="none" stroke="#0E0F11" strokeOpacity=".25" strokeWidth="1.2" />
+      <path d="M12 5.8c.4 2.2 3.6 3.6 3.6 7a3.6 3.6 0 0 1-7.2 0c0-1.6.8-2.6 1.7-3.4.2 1.2.8 1.9 1.4 2.2-.4-2 .1-4.2.5-5.8Z" fill="#0E0F11" />
+    </svg>
+  );
+}

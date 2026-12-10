@@ -39,7 +39,7 @@ export async function addPause(formData: FormData) {
   if (!active) done('noPeriod');
   const next = { startsOn, endsOn: addDays(startsOn, days - 1) };
   const own = pauses.filter((p) => p.periodId === active!.id);
-  if (!canPause({ startedOn: active!.startedOn, weeks: active!.weeks, daysPerWeek: active!.daysPerWeek }, own, next, today)) done('pause');
+  if (!canPause({ startedOn: active!.startedOn, weeks: active!.weeks, daysPerWeek: active!.daysPerWeek, bonusPauseDays: active!.bonusPauseDays }, own, next, today)) done('pause');
   await supabaseAdmin.from('period_pauses').insert({ period_id: active!.id, user_id: userId, starts_on: next.startsOn, ends_on: next.endsOn });
   done();
 }

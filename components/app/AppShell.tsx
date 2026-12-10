@@ -21,7 +21,7 @@ export default function AppShell({
 }: { active?: NavKey; nav: Dictionary['nav']; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="min-h-dvh bg-ink">
-      <main className={`mx-auto w-full ${wide ? 'max-w-3xl' : 'max-w-[480px]'} pb-[calc(96px+env(safe-area-inset-bottom))]`}>
+      <main className={`stagger mx-auto w-full ${wide ? 'max-w-3xl' : 'max-w-[480px]'} pb-[calc(96px+env(safe-area-inset-bottom))]`}>
         {children}
       </main>
       {active !== undefined && <BottomNav active={active} nav={nav} />}
@@ -46,7 +46,7 @@ export function BottomNav({ active, nav }: { active: NavKey; nav: Dictionary['na
               aria-current={on ? 'page' : undefined}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] ${on ? 'font-bold text-ember-2' : 'text-muted hover:text-soft'}`}
             >
-              <Icon />
+              <span className={on ? 'pop' : undefined}><Icon /></span>
               {nav[key]}
             </Link>
           );

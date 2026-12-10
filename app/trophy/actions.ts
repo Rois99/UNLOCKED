@@ -3,19 +3,26 @@
 import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { loadCoins, refund, spend } from '@/lib/coins/coins';
+import { PRICES } from '@/lib/coins/rules';
 import { PROOF_BUCKET, PROOF_MAX_BYTES, PROOF_TYPES, ownsPath, proofPath } from '@/lib/proofs';
 
-type Started = { ok: true; path: string; token: string } | { ok: false; error: 'type' | 'size' | 'skill' | 'server' };
+type Started = { ok: true; path: string; token: string } | { ok: false; error: 'type' | 'size' | 'skill' | 'server' | 'poor' };
 
 /**
  * Step 1 of an upload: checks the file and the skill, then returns a
  * short-lived signed upload URL token. The browser uploads straight to
  * storage, so the video never passes through the app server.
  */
-export async function startProofUpload(skillId: string, type: string, size: number): Promise<Started> {
+export async function startProofUpload(skillId: string, type: string, size: number, unlock = false): Promise<Started> {
   const userId = await requireUserId();
   if (!PROOF_TYPES[type]) return { ok: false, error: 'type' };
   if (!Number.isFinite(size) || size <= 0 || size > PROOF_MAX_BYTES) return { ok: false, error: 'size' };
+  if (unlock) {
+    // Opening a skill with a video costs embers; check before the upload starts.
+    const coins = await loadCoins(userId);
+    if (!coins.enabled || coins.balance < PRICES.unlock) return { ok: false, error: 'poor' };
+  }
 
   const { data: skill } = await supabaseAdmin.from('skills').select('id').eq('id', skillId).maybeSingle();
   const path = skill ? proofPath(userId, skillId, type) : null;
@@ -27,7 +34,7 @@ export async function startProofUpload(skillId: string, type: string, size: numb
 }
 
 /** Step 2: once the file is in storage, records the submission (and links today's attempt, if any). */
-export async function confirmProofUpload(skillId: string, path: string): Promise<{ ok: boolean }> {
+export async function confirmProofUpload(skillId: string, path: string, unlock = false): Promise<{ ok: boolean }> {
   const userId = await requireUserId();
   if (!ownsPath(userId, path) || !path.startsWith(`${userId}/${skillId}/`)) return { ok: false };
 
@@ -42,11 +49,28 @@ export async function confirmProofUpload(skillId: string, path: string): Promise
         .order('finished_at', { ascending: false }).limit(1).maybeSingle()
     : { data: null };
 
+  if (unlock) {
+    // Pay, then open the skill. The video waits for review (status "pending").
+    const ref = `unlock:${skillId}`;
+    const left = await spend(userId, PRICES.unlock, 'unlock', ref);
+    if (left === null) {
+      await supabaseAdmin.storage.from(PROOF_BUCKET).remove([path]);
+      return { ok: false };
+    }
+    const { error: unlockErr } = await supabaseAdmin.from('user_unlocked_skills')
+      .upsert({ user_id: userId, skill_id: skillId }, { onConflict: 'user_id,skill_id', ignoreDuplicates: true });
+    if (unlockErr) {
+      await refund(userId, PRICES.unlock, ref);
+      return { ok: false };
+    }
+    for (const p of ['/skills', '/profile', '/coins', '/today']) revalidatePath(p);
+  }
+
   const { error } = await supabaseAdmin.from('submissions').insert({
     user_id: userId, skill_id: skillId, video_url: path, attempt_id: attempt?.id ?? null,
   });
   revalidatePath(`/trophy/${skillId}`);
-  return { ok: !error };
+  return { ok: !error || unlock };
 }
 
 /** Deletes a proof video and its file. */

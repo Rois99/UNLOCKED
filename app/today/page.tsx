@@ -3,7 +3,9 @@ import { cookies } from 'next/headers';
 import { INVITE_COOKIE, readInvite } from '@/lib/social/invites';
 import Link from 'next/link';
 import AppShell from '@/components/app/AppShell';
-import { ArrowUpIcon, CheckIcon, CupIcon, FlameIcon, ForwardIcon } from '@/components/ui/icons';
+import { ArrowUpIcon, CheckIcon, CupIcon, EmberCoinIcon, FlameIcon, ForwardIcon } from '@/components/ui/icons';
+import EarnedToast from '@/components/fx/EarnedToast';
+import { loadCoins } from '@/lib/coins/coins';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
@@ -97,7 +99,11 @@ export default async function TodayPage() {
   const readyGoal = !open ? goals.find((g) => isReady(g)) : undefined;
 
   // ── Partner ─────────────────────────────────────────────────────────────
-  const duo = partner?.status === 'active' ? await duoWeek(userId, partner.other.id) : null;
+  const [duo, coins] = await Promise.all([
+    partner?.status === 'active' ? duoWeek(userId, partner.other.id) : null,
+    loadCoins(userId),
+  ]);
+  const earned = coins.fresh.reduce((n, a) => n + a.amount, 0);
   const incoming = partner ? null : await readInvite((await cookies()).get(INVITE_COOKIE)?.value);
 
   return (
@@ -113,12 +119,24 @@ export default async function TodayPage() {
             <h1 className="text-[17px] font-extrabold">{h.greeting(dayPart(now), username)}</h1>
           </div>
         </div>
-        {summary.streak > 0 && (
-          <Link href="/progress" className="flex h-[34px] items-center gap-[5px] rounded-[10px] border border-ember-line bg-ember-bg px-[11px] text-sm font-extrabold text-ember-2">
-            <FlameIcon className="text-ember" />{h.streakChip(summary.streak)}
-          </Link>
-        )}
+        <div className="flex items-center gap-1.5">
+          {coins.enabled && (
+            <Link href="/coins" aria-label={t.coins.chipLabel(coins.balance)}
+              className="press flex h-[34px] items-center gap-[5px] rounded-[10px] border border-gold-line bg-gold-bg px-[9px] text-sm font-extrabold text-gold">
+              <EmberCoinIcon size={16} /><span className="num">{coins.balance}</span>
+            </Link>
+          )}
+          {summary.streak > 0 && (
+            <Link href="/progress" className="press flex h-[34px] items-center gap-[5px] rounded-[10px] border border-ember-line bg-ember-bg px-[11px] text-sm font-extrabold text-ember-2">
+              <FlameIcon className="flicker text-ember" />{h.streakChip(summary.streak)}
+            </Link>
+          )}
+        </div>
       </header>
+
+      {earned > 0 && (
+        <div className="mx-[18px] mt-3"><EarnedToast amount={earned} label={t.coins.earned(earned)} why={t.coins.earnedWhy} /></div>
+      )}
 
       {nudge && partner && (
         <p className="mx-[18px] mt-3 rounded-xl border border-ember-line bg-ember-bg px-3.5 py-2.5 text-[13px] font-bold text-ember-soft">
@@ -136,9 +154,9 @@ export default async function TodayPage() {
         </div>
         {planned > 0 && (
           <div className="mt-2.5 grid gap-2" style={{ gridTemplateColumns: `repeat(${planned}, minmax(0, 1fr))` }}>
-            {tiles.map((tile) => (
-              <div key={tile.weekday}
-                className={`flex h-[46px] items-center justify-center gap-1.5 rounded-xl text-[13px] ${
+            {tiles.map((tile, i) => (
+              <div key={tile.weekday} style={{ animationDelay: `${0.15 + i * 0.06}s` }}
+                className={`pop flex h-[46px] items-center justify-center gap-1.5 rounded-xl text-[13px] ${
                   tile.state === 'done' ? 'bg-ember font-extrabold text-ink'
                   : tile.state === 'today' ? 'border-2 border-ember font-extrabold text-ember-2'
                   : tile.state === 'missed' ? 'border-[1.5px] border-line-2 text-muted line-through decoration-muted/60'
@@ -191,8 +209,8 @@ export default async function TodayPage() {
         )}
         <form action={startWorkout}>
           <button type="submit" disabled={!openWorkout && preview.rows.length === 0}
-            className={`mt-3.5 flex h-[54px] w-full items-center justify-center rounded-[14px] text-[17px] font-black transition-opacity hover:opacity-90 disabled:opacity-40 ${
-              doneToday ? 'border border-dim/40 text-ink' : 'bg-ink text-paper'}`}>
+            className={`mt-3.5 flex h-[54px] w-full items-center justify-center rounded-[14px] text-[17px] font-black hover:opacity-90 disabled:opacity-40 ${
+              doneToday ? 'border border-dim/40 text-ink' : 'sweep bg-ink text-paper'}`}>
             {openWorkout ? h.resume : doneToday ? h.extra : h.start}
           </button>
         </form>
@@ -231,7 +249,7 @@ export default async function TodayPage() {
                 {g.best ?? '–'}{g.target && <span className="text-[13px] text-muted"> / {g.target}</span>}
               </div>
               <div className="mt-1.5 h-[5px] rounded-[5px] bg-line-2">
-                <div className="h-full rounded-[5px] bg-paper" style={{ width: `${pct}%` }} />
+                <div className="grow-x h-full rounded-[5px] bg-paper" style={{ width: `${pct}%` }} />
               </div>
             </Link>
           );
@@ -246,7 +264,7 @@ export default async function TodayPage() {
       {open && openGoal && (
         <Link href={`/attempt/${openGoal.id}`}
           className="mx-[18px] mt-3 flex items-center gap-3 rounded-[14px] border border-gold-line bg-gold-bg px-3.5 py-3 hover:border-gold">
-          <CupIcon className="flex-none text-gold" />
+          <CupIcon className="float flex-none text-gold" />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-extrabold">{h.attemptTitle(open.target, openGoal.exerciseName)}</div>
             <div className="text-xs text-gold-soft">{h.attemptIn(Math.max(0, daysUntil(open.scheduledDate, now)))}</div>
@@ -257,7 +275,7 @@ export default async function TodayPage() {
       {readyGoal && (
         <Link href={`/attempt/${readyGoal.id}`}
           className="mx-[18px] mt-3 flex items-center gap-3 rounded-[14px] border border-gold-line bg-gold-bg px-3.5 py-3 hover:border-gold">
-          <CupIcon className="flex-none text-gold" />
+          <CupIcon className="float flex-none text-gold" />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-extrabold">{h.readyTitle(readyGoal.skillName ?? readyGoal.exerciseName)}</div>
             <div className="text-xs text-gold-soft">{h.readyBody(readyGoal.best ?? 0, readyGoal.target ?? 0)}</div>

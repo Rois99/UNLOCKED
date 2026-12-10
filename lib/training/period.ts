@@ -8,7 +8,7 @@ import { loadHistory, loadWeekPlan } from '@/lib/training/history';
 import { workoutsPerWeek } from '@/lib/social/streak';
 import { isoOf, pausedWeekOffsets, periodState, totalPauseDays, type Pause, type PeriodState } from '@/lib/training/periodRules';
 
-export type ActivePeriod = { id: string; weeks: number; daysPerWeek: number; startedOn: string; state: PeriodState };
+export type ActivePeriod = { id: string; weeks: number; daysPerWeek: number; startedOn: string; bonusPauseDays: number; state: PeriodState };
 export type ClosedPeriod = { id: string; weeks: number; savedWeeks: number; pauseDays: number; startedOn: string; closedOn: string };
 export type PeriodView = {
   active:  ActivePeriod | null;
@@ -33,7 +33,8 @@ export const loadPeriod = cache(async (userId: string): Promise<PeriodView> => {
   const row = (periods ?? []).find((p) => p.status === 'active');
   if (row) {
     const own = pauses.filter((p) => p.periodId === row.id);
-    const state = periodState({ startedOn: row.started_on, weeks: row.weeks, daysPerWeek: row.days_per_week }, own, perWeek, now);
+    const bonusPauseDays = row.bonus_pause_days ?? 0;
+    const state = periodState({ startedOn: row.started_on, weeks: row.weeks, daysPerWeek: row.days_per_week, bonusPauseDays }, own, perWeek, now);
     if (state.finished) {
       await supabaseAdmin.from('training_periods').update({
         status: 'completed', saved_weeks: state.saved, pause_days: totalPauseDays(own), closed_on: isoOf(now),
@@ -43,7 +44,7 @@ export const loadPeriod = cache(async (userId: string): Promise<PeriodView> => {
       row.pause_days = totalPauseDays(own);
       row.closed_on = isoOf(now);
     } else {
-      active = { id: row.id, weeks: row.weeks, daysPerWeek: row.days_per_week, startedOn: row.started_on, state };
+      active = { id: row.id, weeks: row.weeks, daysPerWeek: row.days_per_week, startedOn: row.started_on, bonusPauseDays, state };
     }
   }
 

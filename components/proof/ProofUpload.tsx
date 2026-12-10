@@ -7,11 +7,11 @@ import { confirmProofUpload, startProofUpload } from '@/app/trophy/actions';
 
 type Labels = {
   pick: string; hint: string; uploading: string; done: string;
-  errors: { type: string; size: string; skill: string; server: string; upload: string };
+  errors: { type: string; size: string; skill: string; server: string; upload: string; poor?: string };
 };
 
 /** Picks a video and uploads it straight to private storage through a signed URL. */
-export default function ProofUpload({ skillId, labels }: { skillId: string; labels: Labels }) {
+export default function ProofUpload({ skillId, labels, unlock = false, doneHref }: { skillId: string; labels: Labels; unlock?: boolean; doneHref?: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<'idle' | 'uploading' | 'done'>('idle');
@@ -21,22 +21,22 @@ export default function ProofUpload({ skillId, labels }: { skillId: string; labe
   const upload = async (file: File) => {
     setError(null);
     setState('uploading');
-    const started = await startProofUpload(skillId, file.type, file.size);
+    const started = await startProofUpload(skillId, file.type, file.size, unlock);
     if (!started.ok) {
-      setError(labels.errors[started.error]);
+      setError(labels.errors[started.error] ?? labels.errors.server);
       setState('idle');
       return;
     }
     const { error: upErr } = await createSupabaseBrowserClient()
       .storage.from('proofs').uploadToSignedUrl(started.path, started.token, file, { contentType: file.type });
-    const confirmed = upErr ? { ok: false } : await confirmProofUpload(skillId, started.path);
+    const confirmed = upErr ? { ok: false } : await confirmProofUpload(skillId, started.path, unlock);
     if (!confirmed.ok) {
       setError(labels.errors.upload);
       setState('idle');
       return;
     }
     setState('done');
-    startTransition(() => router.refresh());
+    startTransition(() => (doneHref ? router.push(doneHref) : router.refresh()));
   };
 
   return (

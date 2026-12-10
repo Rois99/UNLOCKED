@@ -1,11 +1,12 @@
 'use client';
 
-import { memo, useEffect, useMemo, useState, useTransition } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { BodyArea, EndReason, ExerciseStatus, MeasureType, SwapReason } from '@/types';
 import { dictionaries, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
 import { clock, nowMs } from '@/lib/time';
+import { sounds, unlockAudio } from '@/lib/sound';
 import { finishWorkout, logSet, reportPain, skipExercise, swapExercise } from '../actions';
 
 export type RunnerExercise = {
@@ -68,7 +69,12 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 
   const [edits, setEdits] = useState<Record<string, number>>({});
   const value = nextSet ? (edits[nextSet.id] ?? nextSet.planned) : 0;
-  const bump = (delta: number) => nextSet && setEdits({ ...edits, [nextSet.id]: Math.max(0, Math.min(999, value + delta)) });
+  const bump = (delta: number) => {
+    if (!nextSet) return;
+    unlockAudio();
+    sounds.tap();
+    setEdits({ ...edits, [nextSet.id]: Math.max(0, Math.min(999, value + delta)) });
+  };
 
   const [restEnd, setRestEnd] = useState<number | null>(null);
 
@@ -84,6 +90,8 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     const isLastSetOfExercise = current.sets.filter((s) => s.actual === null).length === 1;
     const finishesWorkout = isLastSetOfExercise && left === 1;
     const setId = nextSet.id, v = value;
+    unlockAudio();
+    if (!finishesWorkout) sounds.set();
     setLocalActual((m) => ({ ...m, [setId]: v }));
     if (finishesWorkout) {
       run(async () => { await logSet(setId, v); await finishWorkout(workoutId); });
@@ -120,7 +128,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 
       <div className="mx-[18px] mt-3.5 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${Math.max(1, segments.length)}, minmax(0, 1fr))` }} aria-hidden>
         {segments.map((s) => (
-          <i key={s.key} className={`h-[5px] rounded-[3px] ${
+          <i key={s.key} className={`h-[5px] rounded-[3px] transition-colors duration-500 ${
             s.state === 'done' ? 'bg-ember' : s.state === 'current' ? 'bg-paper' : s.state === 'skipped' ? 'bg-line-3' : 'bg-line-2'}`} />
         ))}
       </div>
@@ -129,7 +137,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 
       {current && nextSet ? (
         <>
-          <section className="px-[18px] pt-[22px]">
+          <section key={current.id} className="swap-in px-[18px] pt-[22px]">
             <div className="text-xs text-muted">{current.accessory ? r.accessoryTrack(current.track) : r.track(current.track, current.stage)}</div>
             <h1 className="mt-0.5 text-[40px] font-black leading-none">{current.name}</h1>
             {current.standard && <p className="mt-2 text-sm leading-normal text-soft">{current.standard}</p>}
@@ -146,7 +154,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
               const isCurrent = s === nextSet;
               const isLast = s.number === current.sets.length;
               return (
-                <div key={s.id} className={`rounded-xl p-2.5 text-center ${isCurrent ? 'border-2 border-ember' : 'bg-surface'}`}>
+                <div key={`${s.id}:${s.actual ?? ''}`} className={`rounded-xl p-2.5 text-center transition-colors ${isCurrent ? 'border-2 border-ember' : 'bg-surface'} ${s.actual !== null ? 'fill-in' : ''}`}>
                   <div className={`text-[11px] ${isCurrent ? 'font-bold text-ember-2' : 'text-muted'}`}>
                     {isCurrent && isLast && current.sets.length > 1 ? r.lastSet(s.number) : r.set(s.number)}
                   </div>
@@ -161,7 +169,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
           <section className="mx-[18px] mt-[22px] flex items-center justify-between">
             <StepButton label={r.add} onClick={() => bump(1)}>+</StepButton>
             <div className="text-center">
-              <div className="num text-[88px] leading-none" aria-live="polite">{value}</div>
+              <div key={value} className="num bump text-[88px] leading-none" aria-live="polite">{value}</div>
               <div className="mt-1 text-[13px] text-muted">
                 {unit} · {current.lastBest !== null ? r.previous(current.lastBest) : r.first}
               </div>
@@ -169,13 +177,13 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
             <StepButton label={r.remove} onClick={() => bump(-1)}>−</StepButton>
           </section>
 
-          <div className={`mx-[18px] mt-3.5 flex items-center justify-center gap-1.5 rounded-[10px] bg-gold-bg p-2 text-[13px] font-bold text-gold transition-opacity ${isNewBest ? 'opacity-100' : 'invisible opacity-0'}`}>
+          <div className={`mx-[18px] mt-3.5 flex items-center justify-center gap-1.5 rounded-[10px] bg-gold-bg p-2 text-[13px] font-bold text-gold transition-all duration-300 ${isNewBest ? 'scale-100 opacity-100' : 'invisible scale-90 opacity-0'}`}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" /></svg>
             {r.newBest(value)}
           </div>
 
           <button type="button" onClick={saveSet}
-            className="mx-[18px] mt-3.5 flex h-[60px] items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink transition-transform active:scale-[.98]">
+            className="sweep mx-[18px] mt-3.5 flex h-[60px] items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink">
             {r.save}
           </button>
 
@@ -250,13 +258,24 @@ function RestFooter({ restEnd, onSkip, next, restSeconds, r }: {
     return () => { clearTimeout(first); clearInterval(id); };
   }, [restEnd]);
   const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
+  const resting = restLeft > 0;
+  const wasResting = useRef(false);
+  useEffect(() => {
+    // A chime when the countdown reaches zero (not when rest is skipped).
+    if (wasResting.current && !resting && restEnd && nowMs() >= restEnd) sounds.rest();
+    wasResting.current = resting;
+  }, [resting, restEnd]);
+  const share = restEnd && restSeconds > 0 ? Math.max(0, Math.min(1, (restEnd - now) / (restSeconds * 1000))) : 0;
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-ink" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      {resting && (
+        <div className="absolute inset-x-0 top-0 h-[3px] ltr:origin-left rtl:origin-right bg-ember transition-transform duration-300 ease-linear" style={{ transform: `scaleX(${share})` }} aria-hidden />
+      )}
       <div className="mx-auto flex max-w-[480px] items-center justify-between gap-3 px-[18px] pb-[22px] pt-3.5 text-[13px] text-muted">
         {restLeft > 0 ? (
           <>
-            <span className="flex items-center gap-2 font-bold text-ember-2">
+            <span className="fade-in flex items-center gap-2 font-bold text-ember-2">
               {r.resting} <span className="num text-lg text-paper" dir="ltr">{clock(restLeft)}</span>
             </span>
             <button type="button" onClick={onSkip} className="min-h-11 rounded-lg px-3 font-bold text-ember-2 hover:text-ember-3">{r.skipRest}</button>

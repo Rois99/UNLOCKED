@@ -1,5 +1,7 @@
 import AppShell, { BackLink } from '@/components/app/AppShell';
-import { MedalIcon } from '@/components/ui/icons';
+import Link from 'next/link';
+import { EmberCoinIcon, MedalIcon } from '@/components/ui/icons';
+import { periodMax, weekReward } from '@/lib/coins/rules';
 import { requireUserId } from '@/lib/auth';
 import { getI18n } from '@/lib/i18n/server';
 import { isoDate } from '@/lib/training/history';
@@ -46,6 +48,9 @@ export default async function PeriodPage({ searchParams }: { searchParams: Promi
               ))}
             </div>
             <p className="mt-2 text-[13px] text-dim">{pr.saved(active.state.saved)} · {pr.perWeek(active.daysPerWeek)}</p>
+            <Link href="/coins" className="mt-2 flex items-center gap-1.5 text-xs font-bold text-ember-ink">
+              <EmberCoinIcon size={14} />{t.coins.periodSoFar(active.state.saved * weekReward(active.weeks))}
+            </Link>
             {current && <p className="mt-2 rounded-xl bg-paper-2 px-3 py-2 text-[13px] font-bold">{pr.pausedNow(fmt(current.endsOn))}</p>}
           </section>
 
@@ -109,7 +114,10 @@ export default async function PeriodPage({ searchParams }: { searchParams: Promi
                 {PERIOD_WEEKS.map((w) => (
                   <label key={w}>
                     <input type="radio" name="weeks" value={w} defaultChecked={w === 8} className="peer sr-only" />
-                    <span className={pill}>{pr.weeksOpt(w)}</span>
+                    <span className={`${pill} h-auto min-h-11 flex-col gap-0.5 py-1.5`}>
+                      {pr.weeksOpt(w)}
+                      <span className="num flex items-center gap-0.5 text-[10px] font-bold opacity-80"><EmberCoinIcon size={10} />{periodMax(w)}</span>
+                    </span>
                   </label>
                 ))}
               </div>
