@@ -21,9 +21,11 @@ const PART: Record<string, Muscle> = {
 const BUILD_SCALE = { slim: 0.9, regular: 1, broad: 1.12 } as const;
 
 export default function Avatar({
-  view, look = DEFAULT_LOOK, levels, frozen = [], label, className,
+  view, look = DEFAULT_LOOK, levels, frozen = [], label, className, pulse,
 }: {
   view: 'front' | 'back'; look?: AvatarLook; levels?: Partial<Levels>; frozen?: string[]; label: string; className?: string;
+  /** Muscles that breathe in and out, for "working right now". */
+  pulse?: Muscle[];
 }) {
   const paint = (part: string) => {
     const isFrozen = frozen.includes(part);
@@ -33,6 +35,7 @@ export default function Avatar({
       stroke: isFrozen ? '#8FB8E6' : '#0E0F11',
       strokeDasharray: isFrozen ? '3 2' : undefined,
       strokeWidth: 1.2,
+      className: pulse?.includes(PART[part]) ? 'mpulse' : undefined,
     };
   };
   const { skin, hairColor, hairStyle: hs, beard } = look;

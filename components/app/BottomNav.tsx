@@ -6,7 +6,7 @@ import type { Dictionary } from '@/lib/i18n/dictionaries';
 import { NavProfileIcon, NavProgressIcon, NavTodayIcon, NavTreeIcon } from '@/components/ui/icons';
 
 const NAV = [
-  { key: 'today',    href: '/today',    Icon: NavTodayIcon,    paths: ['/today', '/goals', '/week', '/period'] },
+  { key: 'today',    href: '/today',    Icon: NavTodayIcon,    paths: ['/today', '/goals', '/week', '/period', '/exercises'] },
   { key: 'path',     href: '/skills',   Icon: NavTreeIcon,     paths: ['/skills'] },
   { key: 'progress', href: '/progress', Icon: NavProgressIcon, paths: ['/progress'] },
   { key: 'profile',  href: '/profile',  Icon: NavProfileIcon,  paths: ['/profile', '/settings', '/coins'] },

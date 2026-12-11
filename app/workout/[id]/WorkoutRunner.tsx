@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { BodyArea, EndReason, ExerciseStatus, MeasureType, SwapReason } from '@/types';
@@ -8,6 +8,14 @@ import { dictionaries, type Dictionary, type Locale } from '@/lib/i18n/dictionar
 import { clock, nowMs } from '@/lib/time';
 import { sounds, unlockAudio } from '@/lib/sound';
 import { finishWorkout, logSet, reportPain, skipExercise, swapExercise } from '../actions';
+import type { AvatarLook } from '@/lib/avatar';
+import { demoFor } from '@/lib/exercises/demos';
+import type { ExerciseGuide } from '@/lib/exercises/library';
+import ExerciseGuideView from '@/components/exercise/ExerciseGuideView';
+import SetStage from '@/components/workout/SetStage';
+import { feedback } from '@/lib/exercises/feedback';
+import Brief from '@/components/workout/Brief';
+import { AboutSheet, NextUp, Rest, SetDone, type Saved } from '@/components/workout/Interludes';
 
 export type RunnerExercise = {
   id:           string;
@@ -25,6 +33,10 @@ export type RunnerExercise = {
   lastBest:     number | null;   // best set last time
   bestEver:     number | null;   // best set in any earlier workout
   alternatives: { exerciseId: string; name: string; stage: number | null }[];
+  exerciseId:   string;
+  primaryDb:    string | null;
+  guide:        ExerciseGuide;
+  why:          string;
 };
 
 interface Props {
@@ -33,21 +45,27 @@ interface Props {
   exercises: RunnerExercise[];
   locale:    Locale;
   areas:     Record<string, string>;
+  look:      AvatarLook;
 }
 
-type Sheet = null | 'swap' | 'pain' | 'leave';
+type Sheet = null | 'swap' | 'pain' | 'leave' | 'about';
+type Screen = 'brief' | 'set' | 'done' | 'rest' | 'next';
 
 /**
- * The active-workout screen from the design: one exercise at a time, a big
- * stepper pre-filled with the plan, one tap to save. Saves are optimistic:
- * the screen moves on at once and the server confirms in the background.
+ * The workout, as a flow of screens from the design: a briefing, then for
+ * every set the active set (a moving demo at the right tempo, the muscles
+ * lighting up, a stepper pre-filled with the plan), a set-complete moment,
+ * a guided rest and, between exercises, a transition to the next one.
+ * Saves are optimistic: the screen moves on at once and the server confirms
+ * in the background.
  */
-export default function WorkoutRunner({ workoutId, startedAt, exercises, locale, areas }: Props) {
+export default function WorkoutRunner({ workoutId, startedAt, exercises, locale, areas, look }: Props) {
   const d = dictionaries[locale];
-  const t = d.workout, r = d.runner;
+  const t = d.workout, r = d.runner, f = d.flow;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [learn, setLearn] = useState<string | null>(null);
 
   const [localActual,  setLocalActual]  = useState<Record<string, number>>({});
   const [localSkipped, setLocalSkipped] = useState<string[]>([]);
@@ -67,6 +85,17 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   const left    = visible.filter((e) => e.status === 'pending').length;
   const after   = current ? visible.slice(index + 1).find((e) => e.status === 'pending') ?? null : null;
 
+  // The briefing opens a workout nobody has logged a set in yet, once.
+  const fresh = exercises.every((e) => e.sets.every((s) => s.actual === null));
+  const [screen, setScreen] = useState<Screen>(fresh ? 'brief' : 'set');
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [rest, setRest] = useState<{ endsAt: number; total: number } | null>(null);
+  const [prevDone, setPrevDone] = useState<RunnerExercise | null>(null);
+  useEffect(() => {
+    if (screen === 'brief' && sessionStorage.getItem(`unlocked:brief:${workoutId}`)) setScreen('set');
+  }, [screen, workoutId]);
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
+
   const [edits, setEdits] = useState<Record<string, number>>({});
   const value = nextSet ? (edits[nextSet.id] ?? nextSet.planned) : 0;
   const bump = (delta: number) => {
@@ -75,8 +104,6 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     sounds.tap();
     setEdits({ ...edits, [nextSet.id]: Math.max(0, Math.min(999, value + delta)) });
   };
-
-  const [restEnd, setRestEnd] = useState<number | null>(null);
 
   const run = (fn: () => Promise<unknown>, done?: () => void) =>
     startTransition(async () => {
@@ -88,22 +115,46 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   const saveSet = () => {
     if (!current || !nextSet) return;
     const isLastSetOfExercise = current.sets.filter((s) => s.actual === null).length === 1;
-    const finishesWorkout = isLastSetOfExercise && left === 1;
+    const finishes = isLastSetOfExercise && left === 1;
     const setId = nextSet.id, v = value;
     unlockAudio();
-    if (!finishesWorkout) sounds.set();
     setLocalActual((m) => ({ ...m, [setId]: v }));
-    if (finishesWorkout) {
-      run(async () => { await logSet(setId, v); await finishWorkout(workoutId); });
-      return;
-    }
-    setRestEnd(nowMs() + current.restSeconds * 1000);
+    setSaved({
+      exercise: current, value: v, setNumber: nextSet.number, finishes,
+      values: current.sets.map((s) => (s.id === setId ? v : s.actual)).filter((x): x is number => x !== null),
+    });
+    setScreen('done');
     run(() => logSet(setId, v));
   };
 
+  /** After the set-complete moment: finish, rest, or move on. */
+  const afterDone = useCallback(() => {
+    if (!saved) return;
+    if (saved.finishes) { run(() => finishWorkout(workoutId)); return; }
+    const secs = saved.exercise.restSeconds;
+    if (secs > 0) { setRest({ endsAt: nowMs() + secs * 1000, total: secs }); setScreen('rest'); }
+    else goOn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, workoutId]);
+
+  /** Out of rest: back to the same exercise, or the transition to the next one. */
+  const goOn = useCallback(() => {
+    setRest(null);
+    if (saved && current && current.id !== saved.exercise.id) { setPrevDone(saved.exercise); setScreen('next'); }
+    else setScreen('set');
+  }, [saved, current]);
+
   const skip = (id: string) => {
     setLocalSkipped((l) => [...l, id]);
+    setPrevDone(null);
     run(() => skipExercise(id));
+  };
+
+  const startWorkout = () => {
+    sessionStorage.setItem(`unlocked:brief:${workoutId}`, '1');
+    unlockAudio();
+    sounds.go();
+    setScreen('set');
   };
 
   // One segment per set across the workout: done, current, still to come.
@@ -112,107 +163,23 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     state: s.actual !== null ? 'done' : e.status === 'skipped' ? 'skipped' : s === nextSet ? 'current' : 'todo',
   })));
 
-  const isNewBest = current && current.bestEver !== null && value > current.bestEver;
-  const unit = current ? t.unit[current.measure] : '';
-
-  return (
-    <div className="relative flex min-h-dvh flex-col pb-[calc(76px+env(safe-area-inset-bottom))]">
-      <header className="flex items-center justify-between px-[18px] pt-4">
-        <button type="button" aria-label={r.exit} onClick={() => setSheet('leave')}
-          className="flex size-11 items-center justify-center rounded-xl bg-surface hover:bg-raised">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
-        </button>
-        <span className="text-[13px] text-muted">{visible.length > 0 && r.exerciseOf(index + 1, visible.length)}</span>
-        <Elapsed startedAt={startedAt} />
-      </header>
-
-      <div className="mx-[18px] mt-3.5 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${Math.max(1, segments.length)}, minmax(0, 1fr))` }} aria-hidden>
-        {segments.map((s) => (
-          <i key={s.key} className={`h-[5px] rounded-[3px] transition-colors duration-500 ${
-            s.state === 'done' ? 'bg-ember' : s.state === 'current' ? 'bg-paper' : s.state === 'skipped' ? 'bg-line-3' : 'bg-line-2'}`} />
-        ))}
-      </div>
-
-      {visible.length === 0 && <p className="px-[18px] pt-6 text-sm text-muted">{t.empty}</p>}
-
-      {current && nextSet ? (
-        <>
-          <section key={current.id} className="swap-in px-[18px] pt-[22px]">
-            <div className="text-xs text-muted">{current.accessory ? r.accessoryTrack(current.track) : r.track(current.track, current.stage)}</div>
-            <h1 className="mt-0.5 text-[40px] font-black leading-none">{current.name}</h1>
-            {current.standard && <p className="mt-2 text-sm leading-normal text-soft">{current.standard}</p>}
-            <details className="group mt-1">
-              <summary className="inline-block cursor-pointer list-none text-xs font-bold text-ember-2 hover:text-ember-3">{r.why}</summary>
-              <p className="mt-1.5 rounded-xl bg-surface px-3 py-2.5 text-[13px] leading-normal text-soft">
-                {current.accessory ? r.whyAccessory : r.whyBody(current.stage)}{current.tips && <> {current.tips}</>}
-              </p>
-            </details>
-          </section>
-
-          <section className="mx-[18px] mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${current.sets.length}, minmax(0, 1fr))` }}>
-            {current.sets.map((s) => {
-              const isCurrent = s === nextSet;
-              const isLast = s.number === current.sets.length;
-              return (
-                <div key={`${s.id}:${s.actual ?? ''}`} className={`rounded-xl p-2.5 text-center transition-colors ${isCurrent ? 'border-2 border-ember' : 'bg-surface'} ${s.actual !== null ? 'fill-in' : ''}`}>
-                  <div className={`text-[11px] ${isCurrent ? 'font-bold text-ember-2' : 'text-muted'}`}>
-                    {isCurrent && isLast && current.sets.length > 1 ? r.lastSet(s.number) : r.set(s.number)}
-                  </div>
-                  <div className={`num text-lg ${s.actual === null && !isCurrent ? 'text-muted' : ''}`}>
-                    {s.actual !== null ? `${s.actual} ✓` : isCurrent ? value : s.planned}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          <section className="mx-[18px] mt-[22px] flex items-center justify-between">
-            <StepButton label={r.add} onClick={() => bump(1)}>+</StepButton>
-            <div className="text-center">
-              <div key={value} className="num bump text-[88px] leading-none" aria-live="polite">{value}</div>
-              <div className="mt-1 text-[13px] text-muted">
-                {unit} · {current.lastBest !== null ? r.previous(current.lastBest) : r.first}
-              </div>
-            </div>
-            <StepButton label={r.remove} onClick={() => bump(-1)}>−</StepButton>
-          </section>
-
-          <div className={`mx-[18px] mt-3.5 flex items-center justify-center gap-1.5 rounded-[10px] bg-gold-bg p-2 text-[13px] font-bold text-gold transition-all duration-300 ${isNewBest ? 'scale-100 opacity-100' : 'invisible scale-90 opacity-0'}`}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" /></svg>
-            {r.newBest(value)}
+  const learnEx = learn ? visible.find((e) => e.id === learn) ?? null : null;
+  const overlays = (
+    <>
+      {sheet === 'about' && current && (
+        <AboutSheet e={current} d={d} look={look} onClose={() => setSheet(null)} onFull={() => { setSheet(null); setLearn(current.id); }} />
+      )}
+      {learnEx && (
+        <div className="screen-in fixed inset-0 z-[70] overflow-y-auto bg-ink">
+          <div className="mx-auto max-w-[480px]">
+            <ExerciseGuideView
+              name={learnEx.name} guide={learnEx.guide} demo={demoFor(learnEx.exerciseId, { primary: learnEx.primaryDb, measure: learnEx.measure })}
+              locale={locale} d={d} look={look} track={learnEx.track} why={learnEx.why}
+              onBack={() => setLearn(null)} backLabel={screen === 'brief' ? f.library.back : f.learn.back} doneLabel={screen === 'brief' ? f.library.back : undefined}
+            />
           </div>
-
-          <button type="button" onClick={saveSet}
-            className="sweep mx-[18px] mt-3.5 flex h-[60px] items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink">
-            {r.save}
-          </button>
-
-          <section className="mx-[18px] mt-3 grid grid-cols-3 gap-2">
-            <GhostButton onClick={() => skip(current.id)}>{t.skip}</GhostButton>
-            <GhostButton onClick={() => setSheet('swap')} disabled={pending}>{t.swap}</GhostButton>
-            <GhostButton onClick={() => setSheet('pain')} disabled={pending}>{r.pain}</GhostButton>
-          </section>
-        </>
-      ) : visible.length > 0 && (
-        <section className="px-[18px] pt-10 text-center">
-          <p className="text-sm text-soft">{t.remaining(0)}</p>
-          <button type="button" disabled={pending} onClick={() => run(() => finishWorkout(workoutId))}
-            className="mt-4 flex h-[60px] w-full items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink disabled:opacity-60">
-            {t.finish}
-          </button>
-        </section>
+        </div>
       )}
-
-      {current && (
-        <RestFooter
-          restEnd={restEnd}
-          onSkip={() => setRestEnd(null)}
-          next={after ? `${after.name} · ${after.sets.length} × ${after.sets[0]?.planned ?? ''}` : r.lastOne}
-          restSeconds={current.restSeconds}
-          r={r}
-        />
-      )}
-
       {sheet === 'swap' && current && (
         <SwapSheet t={t} exercise={current} pending={pending} onClose={() => setSheet(null)}
           onSwap={(reason, id) => run(() => swapExercise(current.id, reason, id), () => setSheet(null))} />
@@ -228,6 +195,134 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
         <LeaveSheet t={t} r={r} left={left} pending={pending} onClose={() => setSheet(null)}
           onFinish={(reason) => run(() => finishWorkout(workoutId, reason))} />
       )}
+    </>
+  );
+
+  if (screen === 'brief' && visible.length > 0) {
+    return <>{<Brief exercises={visible} d={d} look={look} onStart={startWorkout} onLearn={setLearn} />}{overlays}</>;
+  }
+
+  if (screen === 'done' && saved) {
+    const label = saved.finishes ? t.finish
+      : saved.exercise.restSeconds > 0 ? f.done.toRest(clock(saved.exercise.restSeconds)) : f.done.toNext;
+    return <><SetDone key={`${saved.exercise.id}:${saved.setNumber}`} saved={saved} d={d} onNext={afterDone} nextLabel={label} />{overlays}</>;
+  }
+
+  if (screen === 'rest' && rest && saved) {
+    return (
+      <>
+        <Rest after={saved.exercise} next={current} nextSetNumber={nextSet?.number ?? 1} endsAt={rest.endsAt} total={rest.total}
+          locale={locale} d={d} onDone={goOn} onExit={() => setSheet('leave')}
+          onAdd={() => setRest({ endsAt: rest.endsAt + 30_000, total: Math.max(rest.total, Math.ceil((rest.endsAt + 30_000 - nowMs()) / 1000)) })} />
+        {overlays}
+      </>
+    );
+  }
+
+  if (screen === 'next' && current) {
+    const exSegments = visible.map((e) => (e.status === 'done' || e.status === 'skipped' ? 'done' : e === current ? 'current' : 'todo') as 'done' | 'current' | 'todo');
+    return (
+      <>
+        <NextUp prev={prevDone} next={current} index={index} count={visible.length} segments={exSegments}
+          locale={locale} d={d} onGo={() => setScreen('set')} onExit={() => setSheet('leave')} />
+        {overlays}
+      </>
+    );
+  }
+
+  const unit = current ? t.unit[current.measure] : '';
+  const isLastSet = current && nextSet && nextSet.number === current.sets.length && current.sets.length > 1;
+  const fb = current ? feedback(value, current.lastBest, current.bestEver, f.set) : null;
+  const demo = current ? demoFor(current.exerciseId, { primary: current.primaryDb, measure: current.measure }) : null;
+
+  return (
+    <div className="relative flex min-h-dvh flex-col pb-[calc(70px+env(safe-area-inset-bottom))]">
+      <header className="flex items-center justify-between px-[18px] pt-4">
+        <button type="button" aria-label={r.exit} onClick={() => setSheet('leave')}
+          className="flex size-11 items-center justify-center rounded-xl bg-surface hover:bg-raised">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+        <div className="min-w-0 text-center">
+          {current && nextSet ? (
+            <>
+              <div className="truncate text-base font-black">{current.name}</div>
+              <div className="text-xs text-muted">{f.set.setOf(nextSet.number, current.sets.length)}{isLastSet ? ` · ${f.set.last}` : ''}</div>
+            </>
+          ) : <span className="text-[13px] text-muted">{visible.length > 0 && r.exerciseOf(index + 1, visible.length)}</span>}
+        </div>
+        <Elapsed startedAt={startedAt} />
+      </header>
+
+      <div className="mx-[18px] mt-3 grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${Math.max(1, segments.length)}, minmax(0, 1fr))` }} aria-hidden>
+        {segments.map((s) => (
+          <i key={s.key} className={`h-[5px] rounded-[3px] transition-colors duration-500 ${
+            s.state === 'done' ? 'bg-ember' : s.state === 'current' ? 'tick bg-paper' : s.state === 'skipped' ? 'bg-line-3' : 'bg-line-2'}`} />
+        ))}
+      </div>
+
+      {visible.length === 0 && <p className="px-[18px] pt-6 text-sm text-muted">{t.empty}</p>}
+
+      {current && nextSet && demo ? (
+        <div key={current.id} className="swap-in">
+          <SetStage demo={demo} name={current.name} chips={current.guide.muscles.filter((m) => m.role === 'primary').map((m) => m.name)} locale={locale} d={d} />
+
+          <button type="button" onClick={() => setSheet('about')}
+            className="mx-[18px] mt-2.5 flex h-[54px] w-[calc(100%-36px)] items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 text-start">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14" /></svg>
+            <span className="flex-1"><span className="block text-sm font-extrabold">{f.set.about}</span><span className="block text-xs text-muted">{f.set.aboutSub}</span></span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9893" strokeWidth="2" strokeLinecap="round" aria-hidden className="ltr:rotate-180"><path d="m15 6-6 6 6 6" /></svg>
+          </button>
+
+          <section className="mx-[18px] mt-3.5 flex items-center justify-between">
+            <StepButton label={r.remove} onClick={() => bump(-1)}>−</StepButton>
+            <div className="text-center">
+              <div key={value} className={`num text-[84px] leading-none ${fb?.tone === 'gold' ? 'gold-pop text-gold' : 'bump'}`} aria-live="polite">{value}</div>
+              <div className="mt-1 text-[13px] text-muted">
+                {unit} · {current.lastBest !== null ? r.previous(current.lastBest) : r.first}
+              </div>
+            </div>
+            <StepButton label={r.add} onClick={() => bump(1)} primary>+</StepButton>
+          </section>
+
+          {fb && (
+            <div key={fb.text} className={`fade-in mx-[18px] mt-2.5 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold ${
+              fb.tone === 'gold' ? 'border border-gold-line bg-gold-bg text-gold' : fb.tone === 'ember' ? 'bg-ember-bg text-[#FF9A5C]' : 'bg-surface text-soft'}`}>
+              {fb.tone === 'gold' && <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="m12 2 3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z" /></svg>}
+              {fb.text}
+            </div>
+          )}
+
+          <button type="button" onClick={saveSet}
+            className="sweep mx-[18px] mt-3 flex h-[58px] w-[calc(100%-36px)] items-center justify-center rounded-[18px] bg-ember text-lg font-black text-ink">
+            {f.set.finish}
+          </button>
+
+          <section className="mx-[18px] mt-3 grid grid-cols-3 gap-2">
+            <GhostButton onClick={() => skip(current.id)}>{t.skip}</GhostButton>
+            <GhostButton onClick={() => setSheet('swap')} disabled={pending}>{t.swap}</GhostButton>
+            <GhostButton onClick={() => setSheet('pain')} disabled={pending}>{r.pain}</GhostButton>
+          </section>
+        </div>
+      ) : visible.length > 0 && (
+        <section className="px-[18px] pt-10 text-center">
+          <p className="text-sm text-soft">{t.remaining(0)}</p>
+          <button type="button" disabled={pending} onClick={() => run(() => finishWorkout(workoutId))}
+            className="mt-4 flex h-[60px] w-full items-center justify-center rounded-2xl bg-ember text-lg font-black text-ink disabled:opacity-60">
+            {t.finish}
+          </button>
+        </section>
+      )}
+
+      {current && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-ink" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+          <div className="mx-auto flex max-w-[480px] items-center justify-between gap-3 px-[18px] pb-5 pt-3.5 text-[13px] text-muted">
+            <span className="truncate">{f.set.nextLine} <b className="text-paper">{after && nextSet?.number === current.sets.length ? `${after.name} · ${after.sets.length} × ${after.sets[0]?.planned ?? ''}` : nextSet && nextSet.number < current.sets.length ? `${current.name} · ${f.set.setOf(nextSet.number + 1, current.sets.length)}` : r.lastOne}</b></span>
+            <span className="flex-none">{f.set.restAfter(clock(current.restSeconds))}</span>
+          </div>
+        </div>
+      )}
+
+      {overlays}
     </div>
   );
 }
@@ -245,56 +340,10 @@ const Elapsed = memo(function Elapsed({ startedAt }: { startedAt: string | null 
   return <span className="num min-w-11 text-end text-sm text-muted" dir="ltr">{now ? clock(secs) : ''}</span>;
 });
 
-/** Bottom bar: what comes next, or the rest countdown after a saved set. */
-function RestFooter({ restEnd, onSkip, next, restSeconds, r }: {
-  restEnd: number | null; onSkip: () => void; next: string; restSeconds: number; r: Dictionary['runner'];
-}) {
-  const [now, setNow] = useState(nowMs);
-  useEffect(() => {
-    if (!restEnd) return;
-    const tick = () => setNow(nowMs());
-    const first = setTimeout(tick, 0);
-    const id = setInterval(tick, 250);
-    return () => { clearTimeout(first); clearInterval(id); };
-  }, [restEnd]);
-  const restLeft = restEnd ? Math.max(0, Math.ceil((restEnd - now) / 1000)) : 0;
-  const resting = restLeft > 0;
-  const wasResting = useRef(false);
-  useEffect(() => {
-    // A chime when the countdown reaches zero (not when rest is skipped).
-    if (wasResting.current && !resting && restEnd && nowMs() >= restEnd) sounds.rest();
-    wasResting.current = resting;
-  }, [resting, restEnd]);
-  const share = restEnd && restSeconds > 0 ? Math.max(0, Math.min(1, (restEnd - now) / (restSeconds * 1000))) : 0;
-
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-divider bg-ink" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-      {resting && (
-        <div className="absolute inset-x-0 top-0 h-[3px] ltr:origin-left rtl:origin-right bg-ember transition-transform duration-300 ease-linear" style={{ transform: `scaleX(${share})` }} aria-hidden />
-      )}
-      <div className="mx-auto flex max-w-[480px] items-center justify-between gap-3 px-[18px] pb-[22px] pt-3.5 text-[13px] text-muted">
-        {restLeft > 0 ? (
-          <>
-            <span className="fade-in flex items-center gap-2 font-bold text-ember-2">
-              {r.resting} <span className="num text-lg text-paper" dir="ltr">{clock(restLeft)}</span>
-            </span>
-            <button type="button" onClick={onSkip} className="min-h-11 rounded-lg px-3 font-bold text-ember-2 hover:text-ember-3">{r.skipRest}</button>
-          </>
-        ) : (
-          <>
-            <span className="truncate">{r.next} <b className="text-paper">{next}</b></span>
-            <span className="flex-none">{r.restAfter(clock(restSeconds))}</span>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function StepButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function StepButton({ label, onClick, children, primary }: { label: string; onClick: () => void; children: React.ReactNode; primary?: boolean }) {
   return (
     <button type="button" aria-label={label} onClick={onClick}
-      className="size-16 rounded-full border border-line-2 bg-surface text-[30px] text-paper transition-transform hover:bg-raised active:scale-95">
+      className={`size-[60px] rounded-full text-[28px] transition-transform active:scale-90 ${primary ? 'bg-ember font-bold text-ink' : 'border border-line-2 bg-surface text-paper hover:bg-raised'}`}>
       {children}
     </button>
   );

@@ -77,6 +77,10 @@ export const sounds = {
     { f: 1760,   at: 0.4,  dur: 0.3,  type: 'sine', gain: 0.18 },
     { f: 2349.3, at: 0.5,  dur: 0.3,  type: 'sine', gain: 0.12 },
   ]),
+  /** Next exercise starts. */
+  go:   () => play([{ f: 440, at: 0, dur: 0.1, type: 'triangle', gain: 0.4 }, { f: 660, at: 0.08, dur: 0.16, type: 'triangle', gain: 0.4 }]),
+  /** Countdown tick. */
+  tick: () => play([{ f: 760, at: 0, dur: 0.05, type: 'sine', gain: 0.25 }]),
   /** Coins in. */
   coin: () => play([{ f: 987.77, at: 0, dur: 0.08, type: 'square', gain: 0.18 }, { f: 1318.5, at: 0.07, dur: 0.28, type: 'square', gain: 0.18 }]),
 };

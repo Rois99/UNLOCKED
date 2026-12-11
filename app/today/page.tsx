@@ -259,6 +259,12 @@ export default async function TodayPage() {
         {t.goalsPage.edit}
       </Link>
 
+      <Link href="/exercises" className="mx-[18px] mt-1 flex min-h-[52px] items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 hover:border-line-2">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF8A3D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 6c-2-1.5-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6 0-8 1.5zM12 6v14" /></svg>
+        <span className="flex-1 text-sm font-bold">{t.flow.library.open}</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9893" strokeWidth="2" strokeLinecap="round" aria-hidden className="ltr:rotate-180"><path d="m15 6-6 6 6 6" /></svg>
+      </Link>
+
       {/* ── Attempt day ───────────────────────────────────────────── */}
       {open && openGoal && (
         <Link href={`/attempt/${openGoal.id}`}

@@ -7,6 +7,8 @@ import { fits, lastPerformances, loadContent, loadFitContext, openAccessories } 
 import { bestSets, loadHistory } from '@/lib/training/history';
 import type { ExerciseStatus, MeasureType } from '@/types';
 import WorkoutRunner, { type RunnerExercise } from './WorkoutRunner';
+import { guideFor } from '@/lib/exercises/library';
+import { parseLook } from '@/lib/avatar';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -21,13 +23,14 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   if (workout.status !== 'in_progress') redirect(`/workout/${id}/done`);
 
   const { locale, t } = await getI18n();
-  const [{ data: rows }, { stages, exById, accessories }, fit, { data: goals }, { data: goalNames }, history] = await Promise.all([
+  const [{ data: rows }, { stages, exById, accessories }, fit, { data: goals }, { data: goalNames }, history, { data: profile }] = await Promise.all([
     supabaseAdmin.from('workout_exercises').select('*, workout_sets(*)').eq('workout_id', id).order('position'),
     loadContent(),
     loadFitContext(userId, workout.location_id),
     supabaseAdmin.from('user_goals').select('goal_id, current_stage').eq('user_id', userId).is('archived_at', null),
     supabaseAdmin.from('goals').select('id, name, name_he'),
     loadHistory(userId),
+    supabaseAdmin.from('profiles').select('avatar').eq('id', userId).maybeSingle(),
   ]);
 
   const lasts = await lastPerformances(userId, (rows ?? []).map((r) => r.exercise_id), id);
@@ -77,6 +80,10 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       lastBest:    last ? Math.max(...last.values) : null,
       bestEver:    bests.get(row.exercise_id) ?? null,
       alternatives,
+      exerciseId:  ex.id,
+      primaryDb:   ex.primary_muscle ?? null,
+      guide:       guideFor(ex.id, locale, ex),
+      why:         accessory ? t.runner.whyAccessory : t.runner.whyBody(stage?.stage ?? null),
     });
   }
 
@@ -89,6 +96,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           exercises={exercises}
           locale={locale}
           areas={t.areas}
+          look={parseLook(profile?.avatar)}
         />
       </main>
     </div>

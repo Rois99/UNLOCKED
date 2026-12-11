@@ -1,0 +1,550 @@
+/**
+ * The motion of every exercise in the library: key poses, the props around
+ * the figure, the tempo, and which body parts light up while they work.
+ *
+ * Coordinates are in the 300×300 demo box, floor at y = 286 (ankles at 281).
+ * Side views face right. See lib/exercises/figure.ts for the pose model.
+ */
+import type { Hints, Pose, Pt, View } from './figure';
+
+/** The word shown over the figure in each phase of a rep. */
+export type Cue =
+  | 'pull' | 'push' | 'lower' | 'hold' | 'breathe' | 'squat' | 'stand' | 'jump' | 'land'
+  | 'lift' | 'stepBack' | 'stepIn' | 'squeeze' | 'raise' | 'lean' | 'shift' | 'jumpUp' | 'tuck';
+
+export type Phase = { cue: Cue; to: number; s: number; on?: boolean; rep?: boolean };
+
+export type Prop =
+  | { t: 'bar'; x: number; y: number; w?: number }          // pull-up bar seen from the side
+  | { t: 'barEnd'; x: number; y: number }                    // bar seen end-on
+  | { t: 'pbars'; x1: number; x2: number; y: number }       // parallel bars from the side
+  | { t: 'lowbar'; x: number; y: number }                    // low bar on posts (rows, straight-bar dip)
+  | { t: 'bench'; x1: number; x2: number; y: number }
+  | { t: 'wall'; x: number }
+  | { t: 'rings'; x: number; y: number };
+
+/** Body parts that light up: they map onto both sides of the figure. */
+export type Glow = 'uarm' | 'farm' | 'chest' | 'core' | 'thigh' | 'shin';
+
+export type Demo = {
+  view:   View;
+  props:  Prop[];
+  poses:  Pose[];
+  phases: Phase[];
+  glow:   Glow[];
+  hints?: Hints;
+  /** Seconds up · hold · down, for rep exercises; null for holds. */
+  tempo:  [number, number, number] | null;
+};
+
+const rad = (d: number) => (d * Math.PI) / 180;
+const FLOOR = 281;
+
+/** A point `d` away from `o`, `deg` above horizontal toward the facing side. */
+const along = (o: Pt, deg: number, d: number): Pt => [o[0] + Math.cos(rad(deg)) * d, o[1] - Math.sin(rad(deg)) * d];
+
+/** Hip and torso for a body held straight from an anchor (ankle or knee) at `th` degrees. */
+const straight = (anchor: Pt, th: number, toHip = 94): Pick<Pose, 'hip' | 'torso'> => ({ hip: along(anchor, th, toHip), torso: 90 - th });
+
+/** Hip that puts the shoulder at `sh` for a given torso angle (side view, facing right). */
+const hipUnder = (sh: Pt, torso: number, tl = 72): Pt => [sh[0] - Math.sin(rad(torso)) * tl, sh[1] + Math.cos(rad(torso)) * tl];
+
+const to = (x: number, y: number) => ({ to: [x, y] as Pt });
+const fk = (a: number, b: number) => ({ a: [a, b] as [number, number] });
+
+// ── Repeating phase patterns ────────────────────────────────────────────────
+const pullReps = (down = 2): Phase[] => [
+  { cue: 'pull', to: 1, s: 1, on: true },
+  { cue: 'hold', to: 1, s: 1, on: true },
+  { cue: 'lower', to: 0, s: down, on: true },
+  { cue: 'breathe', to: 0, s: 0.6, rep: true },
+];
+const pushReps = (down = 2, pause = 0.4): Phase[] => [
+  { cue: 'lower', to: 1, s: down, on: true },
+  { cue: 'hold', to: 1, s: pause, on: true },
+  { cue: 'push', to: 0, s: 1, on: true },
+  { cue: 'breathe', to: 0, s: 0.6, rep: true },
+];
+const squatReps = (down = 2): Phase[] => [
+  { cue: 'squat', to: 1, s: down, on: true },
+  { cue: 'hold', to: 1, s: 0.4, on: true },
+  { cue: 'stand', to: 0, s: 1, on: true },
+  { cue: 'breathe', to: 0, s: 0.6, rep: true },
+];
+const holdBreath: Phase[] = [
+  { cue: 'hold', to: 1, s: 2, on: true },
+  { cue: 'breathe', to: 0, s: 2, on: true, rep: true },
+];
+
+// ── Pull-up bar family ──────────────────────────────────────────────────────
+const BAR_Y = 30;
+const BAR: Prop = { t: 'bar', x: 150, y: BAR_Y, w: 96 };
+const hands = { armN: to(153, BAR_Y), armF: to(147, BAR_Y) };
+const hangLegs = { legN: fk(8, -22), legF: fk(4, -30) };
+const HANG: Pose = { hip: hipUnder([141, BAR_Y + 80], -4), torso: -4, ...hands, ...hangLegs };
+const TOP: Pose = { hip: hipUnder([127, 48], -10), torso: -10, ...hands, ...hangLegs };
+const pullHints: Hints = { elbow: [0.35, 1] };
+
+const pullup: Demo = { view: 'side', props: [BAR], poses: [HANG, TOP], phases: pullReps(), glow: ['uarm', 'farm', 'chest'], hints: pullHints, tempo: [1, 1, 2] };
+
+const chinup: Demo = {
+  ...pullup,
+  poses: [HANG, { ...TOP, hip: hipUnder([136, 46], -4), torso: -4 }],
+  hints: { elbow: [0.6, 1] },
+};
+
+const negativePullup: Demo = {
+  ...pullup,
+  poses: [HANG, TOP, { ...HANG, legN: fk(0, 0), legF: fk(0, 0), hip: [HANG.hip[0], HANG.hip[1] + 4] }],
+  phases: [
+    { cue: 'jumpUp', to: 1, s: 0.6 },
+    { cue: 'hold', to: 1, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 4, on: true },
+    { cue: 'breathe', to: 0, s: 0.8, rep: true },
+  ],
+  tempo: [0, 1, 4],
+};
+
+const lsitLegs = { legN: fk(88, 90), legF: fk(86, 88) };
+const lSitPullup: Demo = {
+  ...pullup,
+  poses: [{ ...HANG, ...lsitLegs, torso: -12, hip: hipUnder([138, BAR_Y + 79], -12) }, { ...TOP, ...lsitLegs, torso: -14, hip: hipUnder([130, 46], -14) }],
+  glow: ['uarm', 'chest', 'core'],
+};
+
+const chestToBar: Demo = {
+  ...pullup,
+  poses: [HANG, { ...TOP, torso: -24, hip: hipUnder([140, 36], -24), head: -14 }],
+  phases: [
+    { cue: 'pull', to: 1, s: 0.7, on: true },
+    { cue: 'hold', to: 1, s: 0.6, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true },
+    { cue: 'breathe', to: 0, s: 0.6, rep: true },
+  ],
+  tempo: [1, 1, 2],
+};
+
+const scapPull: Demo = {
+  ...pullup,
+  poses: [{ ...HANG, hip: [HANG.hip[0], HANG.hip[1] + 4] }, { ...HANG, torso: -8, hip: hipUnder([140, BAR_Y + 78], -8), head: 6 }],
+  phases: [
+    { cue: 'squeeze', to: 1, s: 1, on: true },
+    { cue: 'hold', to: 1, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 1.5 },
+    { cue: 'breathe', to: 0, s: 0.6, rep: true },
+  ],
+  glow: ['chest'],
+};
+
+const deadHang: Demo = {
+  ...pullup,
+  poses: [HANG, { ...HANG, hip: [HANG.hip[0] + 1, HANG.hip[1] - 2] }],
+  phases: holdBreath,
+  glow: ['farm', 'chest'],
+  tempo: null,
+};
+
+const kneeRaise: Demo = {
+  ...pullup,
+  poses: [HANG, { ...HANG, torso: -14, hip: hipUnder([140, BAR_Y + 79], -14), legN: fk(118, 10), legF: fk(114, 4) }],
+  phases: [
+    { cue: 'raise', to: 1, s: 1, on: true },
+    { cue: 'hold', to: 1, s: 0.6, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true },
+    { cue: 'breathe', to: 0, s: 0.6, rep: true },
+  ],
+  glow: ['core', 'thigh'],
+};
+
+const legRaise: Demo = {
+  ...kneeRaise,
+  poses: [{ ...HANG, legN: fk(2, 2), legF: fk(0, 0) }, { ...HANG, torso: -16, hip: hipUnder([139, BAR_Y + 78], -16), legN: fk(96, 96), legF: fk(94, 94) }],
+};
+
+// Front views of the bar: wide, archer, commando.
+const FRONT_BAR: Prop = { t: 'bar', x: 150, y: BAR_Y, w: 170 };
+const frontHang = (hw: number, shY: number): Pose => ({
+  hip: [150, shY + 72], torso: 0, armN: to(150 + hw, BAR_Y), armF: to(150 - hw, BAR_Y),
+  legN: to(158, shY + 72 + 90), legF: to(142, shY + 72 + 90),
+});
+const wideBottom = frontHang(56, BAR_Y + Math.sqrt(80 ** 2 - 39 ** 2));
+const widePullup: Demo = {
+  view: 'front', props: [FRONT_BAR],
+  poses: [wideBottom, { ...frontHang(56, 46), legN: to(158, 46 + 72 + 88), legF: to(142, 46 + 72 + 88) }],
+  phases: pullReps(), glow: ['uarm', 'chest'], hints: { elbow: [0.35, 1] }, tempo: [1, 1, 2],
+};
+
+const archerBottom = frontHang(64, BAR_Y + Math.sqrt(80 ** 2 - 47 ** 2));
+const archerSide = (dir: 1 | -1): Pose => ({
+  ...archerBottom,
+  hip: [150 + dir * 34, 50 + 72], torso: dir * 6,
+  legN: to(150 + dir * 34 + 10, 50 + 72 + 90), legF: to(150 + dir * 34 - 6, 50 + 72 + 90),
+});
+const archerPullup: Demo = {
+  view: 'front', props: [FRONT_BAR],
+  poses: [archerBottom, archerSide(1), archerSide(-1)],
+  phases: [
+    { cue: 'pull', to: 1, s: 1.1, on: true },
+    { cue: 'hold', to: 1, s: 0.6, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true },
+    { cue: 'pull', to: 2, s: 1.1, on: true },
+    { cue: 'hold', to: 2, s: 0.6, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true, rep: true },
+  ],
+  glow: ['uarm', 'chest'], hints: { elbow: [0.35, 1] }, tempo: [1, 1, 2],
+};
+
+const commandoBottom: Pose = {
+  hip: [150, BAR_Y + 80 + 72], torso: 0, armN: to(154, BAR_Y), armF: to(146, BAR_Y),
+  legN: to(156, BAR_Y + 80 + 72 + 90), legF: to(144, BAR_Y + 80 + 72 + 90),
+};
+const commandoTop = (dir: 1 | -1): Pose => ({
+  ...commandoBottom, hip: [150 - dir * 10, 62 + 72], torso: dir * 10, head: dir * 18,
+  legN: to(150 - dir * 10 + 6, 62 + 72 + 88), legF: to(150 - dir * 10 - 6, 62 + 72 + 88),
+});
+const commandoPullup: Demo = {
+  view: 'front', props: [{ t: 'barEnd', x: 150, y: BAR_Y }],
+  poses: [commandoBottom, commandoTop(1), commandoTop(-1)],
+  phases: [
+    { cue: 'pull', to: 1, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true, rep: true },
+    { cue: 'pull', to: 2, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true, rep: true },
+  ],
+  glow: ['uarm', 'chest', 'core'], hints: { elbow: [0.4, 1] }, tempo: [1, 0, 2],
+};
+
+// Australian row: body straight from the heels, pivoting toward a low bar.
+const ROW_BAR: Pt = [175, 140];
+const rowAnkle: Pt = [60, 276];
+const rowPose = (th: number): Pose => ({
+  ...straight(rowAnkle, th), armN: to(ROW_BAR[0] + 2, ROW_BAR[1]), armF: to(ROW_BAR[0] - 2, ROW_BAR[1]),
+  legN: to(...rowAnkle), legF: to(rowAnkle[0] - 2, rowAnkle[1]), footN: -70, footF: -70,
+});
+const australianRow: Demo = {
+  view: 'side', props: [{ t: 'lowbar', x: ROW_BAR[0], y: ROW_BAR[1] }],
+  poses: [rowPose(25), rowPose(49)],
+  phases: pullReps(), glow: ['uarm', 'chest'], hints: { elbow: [-0.3, 1] }, tempo: [1, 1, 2],
+};
+
+// ── Dip family ──────────────────────────────────────────────────────────────
+const PB_Y = 150;
+const PBARS: Prop = { t: 'pbars', x1: 108, x2: 196, y: PB_Y };
+const dipHands = { armN: to(152, PB_Y), armF: to(148, PB_Y) };
+const dipLegs = { legN: fk(12, -48), legF: fk(6, -58) };
+const DIP_TOP: Pose = { hip: hipUnder([151, PB_Y - 80], 8), torso: 8, ...dipHands, ...dipLegs };
+const DIP_LOW: Pose = { hip: hipUnder([160, PB_Y - 36], 26), torso: 26, ...dipHands, ...dipLegs };
+const dipHints: Hints = { elbow: [-1, 0.1] };
+
+const dip: Demo = { view: 'side', props: [PBARS], poses: [DIP_TOP, DIP_LOW], phases: pushReps(2, 0.4), glow: ['uarm', 'chest'], hints: dipHints, tempo: [1, 0, 2] };
+
+const negativeDip: Demo = {
+  ...dip,
+  poses: [DIP_TOP, DIP_LOW, { ...DIP_LOW, hip: [DIP_LOW.hip[0], DIP_LOW.hip[1] + 4], legN: fk(4, 0), legF: fk(0, 4) }],
+  phases: [
+    { cue: 'lower', to: 1, s: 4, on: true },
+    { cue: 'stepIn', to: 2, s: 0.6 },
+    { cue: 'jumpUp', to: 0, s: 0.8 },
+    { cue: 'breathe', to: 0, s: 0.6, rep: true },
+  ],
+  tempo: [0, 0, 4],
+};
+
+const supportHold: Demo = {
+  ...dip, poses: [DIP_TOP, { ...DIP_TOP, hip: [DIP_TOP.hip[0], DIP_TOP.hip[1] - 2] }], phases: holdBreath, tempo: null,
+};
+
+const tuckLegs = { legN: fk(108, 12), legF: fk(104, 6) };
+const tuckHold: Demo = {
+  ...supportHold,
+  poses: [{ ...DIP_TOP, ...tuckLegs, torso: -4, hip: hipUnder([150, PB_Y - 80], -4) }, { ...DIP_TOP, ...tuckLegs, torso: -4, hip: hipUnder([150, PB_Y - 82], -4) }],
+  glow: ['core', 'uarm'],
+};
+
+const lSitBars: Demo = {
+  ...supportHold,
+  poses: [{ ...DIP_TOP, ...lsitLegs, torso: -8, hip: hipUnder([149, PB_Y - 80], -8) }, { ...DIP_TOP, ...lsitLegs, torso: -8, hip: hipUnder([149, PB_Y - 82], -8) }],
+  glow: ['core', 'thigh', 'uarm'],
+};
+
+const ringDip: Demo = { ...dip, props: [{ t: 'rings', x: 150, y: PB_Y }], hints: { elbow: [-1, 0.25] } };
+
+const hipLiftTuck: Pose = { ...DIP_TOP, torso: -2, hip: hipUnder([150, PB_Y - 80], -2), legN: to(170, PB_Y - 6), legF: to(166, PB_Y - 2) };
+const hipLiftUp: Pose = {
+  ...DIP_TOP, torso: 78, hip: hipUnder(along([150, PB_Y], 72, 80), 78),
+  legN: to(150, 112), legF: to(146, 116),
+};
+const barHipLift: Demo = {
+  view: 'side', props: [PBARS], poses: [hipLiftTuck, hipLiftUp],
+  phases: [
+    { cue: 'lean', to: 1, s: 1.4, on: true },
+    { cue: 'hold', to: 1, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true },
+    { cue: 'breathe', to: 0, s: 0.6, rep: true },
+  ],
+  glow: ['core', 'uarm'], hints: { elbow: [-1, 0], knee: [1, -1] }, tempo: [1, 1, 2],
+};
+
+const SB_Y = 128;
+const sbarTop: Pose = { hip: hipUnder([160, SB_Y - 78], 20), torso: 20, armN: to(152, SB_Y), armF: to(148, SB_Y), legN: fk(16, -30), legF: fk(10, -38) };
+const sbarLow: Pose = { ...sbarTop, hip: hipUnder([168, SB_Y - 22], 44), torso: 44, legN: fk(30, -20), legF: fk(24, -28) };
+const straightBarDip: Demo = {
+  view: 'side', props: [{ t: 'lowbar', x: 150, y: SB_Y }], poses: [sbarTop, sbarLow],
+  phases: pushReps(2, 0.3), glow: ['uarm', 'chest'], hints: { elbow: [-1, 0] }, tempo: [1, 0, 2],
+};
+
+// Bench dip: hands on a bench behind, feet forward on the floor.
+const BD_Y = 206;
+const benchDipTop: Pose = { hip: hipUnder([122, BD_Y - 79], 2), torso: 2, armN: to(116, BD_Y), armF: to(112, BD_Y), legN: to(186, FLOOR), legF: to(182, FLOOR) };
+const benchDipLow: Pose = { ...benchDipTop, hip: hipUnder([132, BD_Y - 40], 12), torso: 12 };
+const benchDip: Demo = {
+  view: 'side', props: [{ t: 'bench', x1: 52, x2: 120, y: BD_Y }], poses: [benchDipTop, benchDipLow],
+  phases: pushReps(2, 0.3), glow: ['uarm', 'chest'], hints: { elbow: [-1, 0] }, tempo: [1, 0, 2],
+};
+
+// Pike push-ups: hips high, head lowers in front of the hands.
+const pikeTop: Pose = { hip: [138, 194], torso: 100, head: 20, armN: to(218, FLOOR), armF: to(214, FLOOR), legN: to(108, FLOOR), legF: to(104, FLOOR), footN: 10, footF: 10 };
+const pikeLow: Pose = { ...pikeTop, hip: [146, 198], torso: 138, head: 10 };
+const pikePushup: Demo = {
+  view: 'side', props: [], poses: [pikeTop, pikeLow],
+  phases: pushReps(2, 0.3), glow: ['uarm', 'chest'], hints: { elbow: [-1, -0.4] }, tempo: [1, 0, 2],
+};
+const EPB_Y = 214;
+const epikeTop: Pose = { hip: [150, 152], torso: 150, head: 14, armN: to(196, FLOOR), armF: to(192, FLOOR), legN: to(84, EPB_Y - 6), legF: to(80, EPB_Y - 6), footN: 70, footF: 70 };
+const epikeLow: Pose = { ...epikeTop, hip: [154, 168], torso: 166, head: 6 };
+const elevatedPike: Demo = {
+  view: 'side', props: [{ t: 'bench', x1: 40, x2: 104, y: EPB_Y }], poses: [epikeTop, epikeLow],
+  phases: pushReps(2, 0.3), glow: ['uarm', 'chest'], hints: { elbow: [-1, -0.3] }, tempo: [1, 0, 2],
+};
+
+// ── Push-up family ──────────────────────────────────────────────────────────
+const PU_ANKLE: Pt = [78, 272];
+const PU_HAND = 230;
+const puPose = (th: number, ankle: Pt = PU_ANKLE, hand = PU_HAND): Pose => ({
+  ...straight(ankle, th), armN: to(hand + 2, FLOOR), armF: to(hand - 2, FLOOR),
+  legN: to(...ankle), legF: to(ankle[0] - 3, ankle[1]), footN: 62, footF: 62,
+});
+const pushHints: Hints = { elbow: [-1, -0.7] };
+const pushup: Demo = {
+  view: 'side', props: [], poses: [puPose(25.3), puPose(5)], phases: pushReps(2, 0.3),
+  glow: ['chest', 'uarm', 'core'], hints: pushHints, tempo: [1, 0, 2],
+};
+
+const KNEE: Pt = [122, 276];
+const kneePose = (th: number): Pose => ({
+  ...straight(KNEE, th, 48), armN: to(PU_HAND - 12, FLOOR), armF: to(PU_HAND - 16, FLOOR),
+  legN: to(84, 252), legF: to(80, 254), footN: 20, footF: 20,
+});
+const kneePushup: Demo = {
+  ...pushup, poses: [kneePose(40), kneePose(10)], hints: { ...pushHints, knee: [0, 1] },
+};
+
+const INC_Y = 214, INC_HAND = 232;
+const incPose = (th: number): Pose => ({
+  ...straight([60, 274], th), armN: to(INC_HAND + 2, INC_Y), armF: to(INC_HAND - 2, INC_Y),
+  legN: to(60, 274), legF: to(57, 274), footN: 55, footF: 55,
+});
+const inclinePushup: Demo = {
+  ...pushup, props: [{ t: 'bench', x1: 206, x2: 278, y: INC_Y + 5 }], poses: [incPose(45.5), incPose(28)],
+};
+
+const DEC_ANKLE: Pt = [74, 222];
+const declinePushup: Demo = {
+  ...pushup, props: [{ t: 'bench', x1: 34, x2: 96, y: 228 }],
+  poses: [puPose(-7.3, DEC_ANKLE, 240), puPose(-12.8, DEC_ANKLE, 240)],
+  hints: { elbow: [-1, -0.5] },
+};
+
+const ppAnkle: Pt = [44, 272];
+const pseudoPlanche: Demo = {
+  ...pushup,
+  poses: [{ ...puPose(23.5, ppAnkle, 172), head: 6 }, { ...puPose(5.8, ppAnkle, 172), head: 6 }],
+  hints: { elbow: [-1, -0.2] },
+};
+
+const plankBase: Pose = {
+  ...straight([80, 268], 12), armN: fk(0, 90), armF: fk(-2, 88), legN: to(80, 268), legF: to(77, 268), footN: 64, footF: 64,
+};
+const plank: Demo = {
+  view: 'side', props: [], poses: [plankBase, { ...plankBase, ...straight([80, 268], 13) }],
+  phases: holdBreath, glow: ['core', 'chest'], tempo: null,
+};
+
+// Front views of push-ups, seen from the head: the torso and legs are foreshortened.
+const frontPush = (hw: number, shY: number, shX = 150, tilt = 0): Pose => ({
+  hip: [shX - Math.sin(rad(tilt)) * 26, shY + 26], torso: tilt, tl: 0.36, ll: 0.3, head: 180,
+  armN: to(150 + hw, FLOOR), armF: to(150 - hw, FLOOR),
+  legN: fk(178, 180), legF: fk(182, 180),
+});
+const widePushup: Demo = {
+  view: 'front', props: [], poses: [frontPush(58, FLOOR - 76), frontPush(58, FLOOR - 26)],
+  phases: pushReps(2, 0.3), glow: ['chest', 'uarm'], hints: { elbow: [1, -0.4] }, tempo: [1, 0, 2],
+};
+const diamondPushup: Demo = {
+  ...widePushup, poses: [frontPush(6, FLOOR - 78), frontPush(6, FLOOR - 30)], hints: { elbow: [1, -0.1] },
+  glow: ['uarm', 'chest'],
+};
+const archerPushup: Demo = {
+  ...widePushup,
+  poses: [frontPush(64, FLOOR - 74), frontPush(64, FLOOR - 30, 186), frontPush(64, FLOOR - 30, 114)],
+  phases: [
+    { cue: 'lower', to: 1, s: 2, on: true },
+    { cue: 'push', to: 0, s: 1, on: true },
+    { cue: 'lower', to: 2, s: 2, on: true },
+    { cue: 'push', to: 0, s: 1, on: true, rep: true },
+  ],
+};
+
+// ── Legs ────────────────────────────────────────────────────────────────────
+const STAND_HIP: Pt = [150, FLOOR - 94];
+const standArms = { armN: fk(6, 4), armF: fk(2, 0) };
+const reachArms = { armN: fk(82, 86), armF: fk(80, 84) };
+const feet = { legN: to(153, FLOOR), legF: to(149, FLOOR) };
+const STAND: Pose = { hip: STAND_HIP, torso: 0, ...standArms, ...feet };
+const SQUAT_LOW: Pose = { hip: [108, 238], torso: 38, head: -18, ...reachArms, ...feet };
+
+const bodyweightSquat: Demo = {
+  view: 'side', props: [], poses: [STAND, SQUAT_LOW], phases: squatReps(2), glow: ['thigh', 'core'], tempo: [1, 0, 2],
+};
+const boxSquat: Demo = {
+  ...bodyweightSquat, props: [{ t: 'bench', x1: 58, x2: 112, y: 236 }],
+  poses: [STAND, { ...SQUAT_LOW, hip: [106, 230], torso: 34 }],
+};
+const jumpSquat: Demo = {
+  ...bodyweightSquat,
+  poses: [STAND, { ...SQUAT_LOW, ...standArms, armN: fk(-30, -20), armF: fk(-34, -24), hip: [118, 232], torso: 32 },
+    { ...STAND, hip: [150, FLOOR - 94 - 34], legN: to(153, FLOOR - 26), legF: to(148, FLOOR - 24), footN: 60, footF: 60, armN: fk(160, 170), armF: fk(156, 166) }],
+  phases: [
+    { cue: 'squat', to: 1, s: 1, on: true },
+    { cue: 'jump', to: 2, s: 0.35, on: true },
+    { cue: 'land', to: 0, s: 0.45, on: true },
+    { cue: 'breathe', to: 0, s: 0.5, rep: true },
+  ],
+  glow: ['thigh', 'shin'],
+};
+
+const wallSitPose: Pose = { hip: [104, 232], torso: -2, armN: to(140, 228), armF: to(136, 230), legN: to(153, FLOOR), legF: to(149, FLOOR) };
+const wallSit: Demo = {
+  view: 'side', props: [{ t: 'wall', x: 90 }], poses: [wallSitPose, { ...wallSitPose, hip: [104, 233] }],
+  phases: holdBreath, glow: ['thigh'], hints: { knee: [1, -1] }, tempo: null,
+};
+
+const bssTop: Pose = { hip: [150, 194], torso: 6, ...standArms, legN: to(190, FLOOR), legF: to(76, 212), footF: 180 };
+const bssLow: Pose = { ...bssTop, hip: [138, 236], torso: 14 };
+const bulgarian: Demo = {
+  view: 'side', props: [{ t: 'bench', x1: 30, x2: 92, y: 222 }], poses: [bssTop, bssLow],
+  phases: squatReps(2), glow: ['thigh', 'core'], hints: { kneeF: [0, 1] }, tempo: [1, 0, 2],
+};
+
+const lungeMid: Pose = { ...STAND, hip: [158, 190], legF: to(118, 258), footF: 40 };
+const lungeLow: Pose = { hip: [140, 234], torso: 6, armN: fk(4, 2), armF: fk(0, -2), legN: to(170, FLOOR), legF: to(80, 274), footF: 50 };
+const reverseLunge: Demo = {
+  view: 'side', props: [], poses: [{ ...STAND, hip: [162, FLOOR - 94], legN: to(166, FLOOR), legF: to(160, FLOOR) }, lungeMid, lungeLow],
+  phases: [
+    { cue: 'stepBack', to: 1, s: 0.6 },
+    { cue: 'squat', to: 2, s: 1.2, on: true },
+    { cue: 'stand', to: 1, s: 1, on: true },
+    { cue: 'stepIn', to: 0, s: 0.6, rep: true },
+  ],
+  glow: ['thigh'], hints: { kneeF: [0.2, 1] }, tempo: [1, 0, 2],
+};
+
+const cossackStand: Pose = { hip: [150, 200], torso: 0, armN: to(156, 160), armF: to(144, 160), legN: to(205, FLOOR), legF: to(95, FLOOR) };
+const cossackSide = (dir: 1 | -1): Pose => ({
+  hip: [150 + dir * 34, 246], torso: dir * 12, armN: to(150 + dir * 40 + 6, 208), armF: to(150 + dir * 40 - 6, 208),
+  legN: to(205, FLOOR), legF: to(95, FLOOR),
+});
+const cossack: Demo = {
+  view: 'front', props: [], poses: [cossackStand, cossackSide(1), cossackSide(-1)],
+  phases: [
+    { cue: 'shift', to: 1, s: 1.8, on: true },
+    { cue: 'stand', to: 0, s: 1, on: true },
+    { cue: 'shift', to: 2, s: 1.8, on: true },
+    { cue: 'stand', to: 0, s: 1, on: true, rep: true },
+  ],
+  glow: ['thigh'], hints: { knee: [1, -0.4], elbow: [1, 1] }, tempo: [1, 0, 2],
+};
+
+const shrimpTop: Pose = { hip: STAND_HIP, torso: 4, armN: fk(40, 60), armF: to(124, 232), legN: to(153, FLOOR), legF: to(124, 232), footF: 200 };
+const shrimpLow: Pose = { hip: [124, 246], torso: 42, head: -16, armN: fk(80, 90), armF: to(84, 268), legN: to(153, FLOOR), legF: to(84, 268), footF: 200 };
+const shrimpSquat: Demo = {
+  view: 'side', props: [], poses: [shrimpTop, shrimpLow], phases: squatReps(2),
+  glow: ['thigh', 'core'], hints: { kneeF: [0.2, 1], elbowF: [-1, 0] }, tempo: [1, 0, 2],
+};
+
+const pistolTop: Pose = { hip: STAND_HIP, torso: 4, ...reachArms, legN: to(153, FLOOR), legF: fk(60, 66) };
+const pistolLow: Pose = { hip: [112, 226], torso: 30, head: -12, ...reachArms, legN: to(153, FLOOR), legF: fk(84, 86) };
+const boxPistol: Demo = {
+  view: 'side', props: [{ t: 'bench', x1: 56, x2: 112, y: 232 }], poses: [pistolTop, pistolLow],
+  phases: squatReps(2), glow: ['thigh', 'core'], tempo: [1, 0, 2],
+};
+
+const bridgeDown: Pose = { hip: [148, 268], torso: -93, armN: fk(87, 90), armF: fk(85, 90), legN: to(196, FLOOR), legF: fk(96, 96), footN: 0 };
+const bridgeUp: Pose = { ...bridgeDown, hip: [150, 236], torso: -112, legF: fk(112, 112) };
+const gluteBridge: Demo = {
+  view: 'side', props: [], poses: [bridgeDown, bridgeUp],
+  phases: [
+    { cue: 'lift', to: 1, s: 1, on: true },
+    { cue: 'squeeze', to: 1, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true },
+    { cue: 'breathe', to: 0, s: 0.6, rep: true },
+  ],
+  glow: ['core', 'thigh'], hints: { knee: [0.3, -1] }, tempo: [1, 1, 2],
+};
+
+const calfDown: Pose = { hip: [150, FLOOR - 94], torso: 0, armN: to(214, 150), armF: fk(2, 0), legN: to(153, FLOOR), legF: to(128, 250), footF: 60 };
+const calfUp: Pose = { ...calfDown, hip: [150, FLOOR - 94 - 14], legN: to(153, FLOOR - 14), legF: to(128, 236), footN: 62 };
+const calfRaise: Demo = {
+  view: 'side', props: [{ t: 'wall', x: 222 }], poses: [calfDown, calfUp],
+  phases: [
+    { cue: 'raise', to: 1, s: 1, on: true },
+    { cue: 'hold', to: 1, s: 1, on: true },
+    { cue: 'lower', to: 0, s: 2, on: true },
+    { cue: 'breathe', to: 0, s: 0.5, rep: true },
+  ],
+  glow: ['shin'], hints: { kneeF: [0, 1], elbow: [-1, 1] }, tempo: [1, 1, 2],
+};
+
+export const DEMOS: Record<string, Demo> = {
+  // pull
+  scap_pull: scapPull, australian_row: australianRow, negative_pullup: negativePullup, pullup,
+  chinup, wide_pullup: widePullup, commando_pullup: commandoPullup, l_sit_pullup: lSitPullup,
+  chest_to_bar_pullup: chestToBar, archer_pullup: archerPullup, dead_hang: deadHang,
+  hanging_knee_raise: kneeRaise, hanging_leg_raise: legRaise,
+  // dips and shoulders
+  bench_dip: benchDip, negative_dip: negativeDip, dip, bar_support_hold: supportHold,
+  straight_bar_dip: straightBarDip, ring_dip: ringDip, tuck_hold_bars: tuckHold, l_sit_bars: lSitBars,
+  bar_hip_lift: barHipLift, pike_pushup: pikePushup, elevated_pike_pushup: elevatedPike,
+  // push
+  incline_pushup: inclinePushup, knee_pushup: kneePushup, pushup, plank, wide_pushup: widePushup,
+  diamond_pushup: diamondPushup, decline_pushup: declinePushup, archer_pushup: archerPushup,
+  pseudo_planche_pushup: pseudoPlanche,
+  // legs
+  box_squat: boxSquat, bodyweight_squat: bodyweightSquat, bulgarian_split_squat: bulgarian,
+  wall_sit: wallSit, glute_bridge_single: gluteBridge, reverse_lunge: reverseLunge, cossack_squat: cossack,
+  jump_squat: jumpSquat, shrimp_squat: shrimpSquat, box_pistol: boxPistol, single_leg_calf_raise: calfRaise,
+};
+
+/**
+ * The demo for an exercise id. An exercise added to the database later still
+ * gets a sensible figure: the closest family by its primary muscle and measure.
+ */
+export function demoFor(id: string, fallback?: { primary?: string | null; measure?: string | null }): Demo {
+  const known = DEMOS[id];
+  if (known) return known;
+  const hold = fallback?.measure?.startsWith('seconds');
+  switch (fallback?.primary) {
+    case 'lats': case 'upper_back': case 'biceps': case 'forearms': return hold ? deadHang : pullup;
+    case 'triceps': return hold ? supportHold : dip;
+    case 'front_shoulder': case 'shoulders': return pikePushup;
+    case 'chest': return pushup;
+    case 'abs': case 'core': case 'obliques': return hold ? plank : kneeRaise;
+    case 'glutes': case 'hamstrings': return gluteBridge;
+    case 'calves': return calfRaise;
+    case 'quads': return hold ? wallSit : bodyweightSquat;
+    default: return hold ? plank : bodyweightSquat;
+  }
+}
+
+/** Seconds in one full cycle of the demo. */
+export const cycleSeconds = (d: Demo) => d.phases.reduce((s, p) => s + p.s, 0);
