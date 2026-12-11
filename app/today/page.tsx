@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { INVITE_COOKIE, readInvite } from '@/lib/social/invites';
 import Link from 'next/link';
 import AppShell from '@/components/app/AppShell';
-import { ArrowUpIcon, CheckIcon, CupIcon, EmberCoinIcon, FlameIcon, ForwardIcon } from '@/components/ui/icons';
+import { CheckIcon, CupIcon, EmberCoinIcon, FlameIcon, ForwardIcon } from '@/components/ui/icons';
 import EarnedToast from '@/components/fx/EarnedToast';
 import { loadCoins } from '@/lib/coins/coins';
 import { requireUserId } from '@/lib/auth';
@@ -25,6 +25,10 @@ import type { Weekday } from '@/types';
 import { startWorkout } from '@/app/workout/actions';
 import { loadPlaces, todaysLocation } from '@/lib/training/location';
 import { pickPlace } from './actions';
+import ExerciseDemo from '@/components/exercise/ExerciseDemo';
+import SlideToStart from '@/components/today/SlideToStart';
+import { demoFor } from '@/lib/exercises/demos';
+import { EXERCISE_NAMES } from '@/lib/exercises/names';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -33,6 +37,7 @@ export default async function TodayPage() {
   const userId = await requireUserId();
   const { locale, t } = await getI18n();
   const h = t.home;
+  const tc = t.todayCard;
 
   const coinsLoad = loadCoins(userId);   // starts now, awaited with the partner below
   const [, locationId] = await Promise.all([closeStaleWorkouts(userId), todaysLocation(userId)]);
@@ -72,6 +77,20 @@ export default async function TodayPage() {
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const doneToday = !openWorkout && history.some((w) => Date.parse(w.finishedAt) >= todayStart);
   const planned   = plan.days.length;
+
+  // What today's finished workouts did: sets logged, and a new best on any exercise.
+  const todays    = history.filter((w) => Date.parse(w.finishedAt) >= todayStart);
+  const setsToday = todays.reduce((n, w) => n + w.exercises.reduce((m, e) => m + e.sets.length, 0), 0);
+  const bestBefore = new Map<string, number>();
+  for (const w of history) {
+    if (Date.parse(w.finishedAt) >= todayStart) continue;
+    for (const e of w.exercises) for (const st of e.sets) bestBefore.set(e.exerciseId, Math.max(bestBefore.get(e.exerciseId) ?? 0, st.value));
+  }
+  const recordId = todays.flatMap((w) => w.exercises).find((e) => {
+    const before = bestBefore.get(e.exerciseId);
+    return before !== undefined && e.sets.some((st) => st.value > before);
+  })?.exerciseId;
+  const recordToday = recordId ? (EXERCISE_NAMES[recordId]?.[locale] ?? null) : null;
   const weekMet   = planned > 0 && doneCount >= planned;
   // The week that would be saved next: the streak so far plus this one.
   const nextWeekN = weekMet ? summary.streak : summary.streak + 1;
@@ -183,56 +202,97 @@ export default async function TodayPage() {
       )}
 
       {/* ── Today's workout ───────────────────────────────────────── */}
-      <section className="mx-[18px] mt-3 rounded-[20px] bg-paper p-[18px] text-ink">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-xs font-bold text-ember-ink">{label}</span>
-          {place && <span className="truncate text-xs text-dim">{place}</span>}
-        </div>
-        {doneToday ? (
-          <>
-            <h2 className="mt-1.5 flex items-center gap-2 text-2xl font-black leading-[1.15]"><CheckIcon size={22} className="text-ember-ink" />{h.doneToday}</h2>
-            <p className="mt-2 text-[13px] leading-[1.45] text-dim">{h.doneTodayBody}</p>
-          </>
-        ) : preview.rows.length > 0 ? (
-          <h2 className="mt-1.5 text-2xl font-black leading-[1.15]">{title}</h2>
-        ) : (
-          <p className="mt-1.5 text-sm text-dim">{h.nothingFits}</p>
-        )}
-        {openWorkout ? (
-          <p className="mt-2.5 rounded-xl bg-paper-2 px-3 py-2.5 text-[13px] leading-[1.45]">{h.openNote}</p>
-        ) : !doneToday && preview.rows.length > 0 && (
-          <div className="mt-2.5 flex items-start gap-2 rounded-xl bg-paper-2 px-3 py-2.5 text-[13px] leading-[1.45]">
-            <ArrowUpIcon className="mt-0.5 flex-none text-ember-ink" />
-            <span><b>{h.whatChanged}</b> {preview.explanation}</span>
+      {doneToday ? (
+        <section className="fade-up relative mx-[18px] mt-3 overflow-hidden rounded-[22px] border border-line bg-[#16171A] p-4">
+          <div className="flex items-center gap-3.5">
+            <div className="relative size-[92px] flex-none">
+              <svg width="92" height="92" viewBox="0 0 92 92" aria-hidden className="rays-spin absolute inset-0">
+                <g stroke="#E2B55A" strokeWidth="2.5" strokeLinecap="round" opacity=".55"><path d="M46 2v8M46 82v8M2 46h8M82 46h8M15 15l6 6M71 71l6 6M77 15l-6 6M21 71l-6 6" /></g>
+              </svg>
+              <span className="pop absolute inset-3.5 flex items-center justify-center rounded-full bg-[#E2B55A] text-ink"><CheckIcon size={30} /></span>
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-[#E2B55A]">{tc.doneKick}</div>
+              <h2 className="mt-0.5 text-[22px] font-black leading-[1.15]">{tc.doneTitle}</h2>
+            </div>
           </div>
-        )}
-        <form action={startWorkout}>
-          <button type="submit" disabled={!openWorkout && preview.rows.length === 0}
-            className={`mt-3.5 flex h-[54px] w-full items-center justify-center rounded-[14px] text-[17px] font-black hover:opacity-90 disabled:opacity-40 ${
-              doneToday ? 'border border-dim/40 text-ink' : 'sweep bg-ink text-paper'}`}>
-            {openWorkout ? h.resume : doneToday ? h.extra : h.start}
-          </button>
-        </form>
-        {!openWorkout && !doneToday && preview.rows.length > 1 && (
-          <form action={startWorkout} className="mt-1.5">
-            <input type="hidden" name="short" value="1" />
-            <button type="submit" className="h-11 w-full rounded-xl text-sm font-bold text-dim hover:bg-paper-2">{t.today2.short}</button>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {planned > 0 && (
+              <span className="chip-in inline-flex h-7 items-center gap-[5px] rounded-[14px] border border-[#5A2E0E] bg-[#2A1608] px-2.5 text-xs font-extrabold text-[#FF8A3D]" style={{ animationDelay: '.3s' }}>
+                <FlameIcon size={13} className="text-ember" />{tc.chipWeek(doneCount, planned)}
+              </span>
+            )}
+            {recordToday && (
+              <span className="chip-in inline-flex h-7 items-center gap-[5px] rounded-[14px] border border-[#5C4A22] bg-[#1C1810] px-2.5 text-xs font-extrabold text-[#E2B55A]" style={{ animationDelay: '.45s' }}>
+                <CupIcon size={13} />{tc.chipRecord(recordToday)}
+              </span>
+            )}
+            {setsToday > 0 && (
+              <span className="chip-in inline-flex h-7 items-center rounded-[14px] border border-[#2C2D32] bg-[#1E1F23] px-2.5 text-xs font-bold text-soft" style={{ animationDelay: '.6s' }}>
+                {tc.chipSets(setsToday)}
+              </span>
+            )}
+          </div>
+          <form action={startWorkout}>
+            <button type="submit" className="press mt-3.5 flex h-[50px] w-full items-center justify-center rounded-2xl border-[1.5px] border-[#3A3B40] text-[15px] font-extrabold text-paper hover:border-line-3">
+              {tc.extra}
+            </button>
           </form>
-        )}
-        {!openWorkout && !doneToday && isTrainingDay && (
-          <Link href="/week" className="mt-1 flex h-10 items-center justify-center rounded-xl text-[13px] font-bold text-dim hover:bg-paper-2">{t.today2.move}</Link>
-        )}
-        {!openWorkout && places.length > 1 && (
-          <form action={pickPlace} className="mt-1.5 flex items-center gap-2 border-t border-dim/20 pt-2.5">
-            <label htmlFor="place" className="text-xs text-dim">{t.today2.place}</label>
-            <select id="place" name="place" defaultValue={location?.id}
-              className="h-10 min-w-0 flex-1 rounded-lg border border-dim/30 bg-paper-2 px-2 text-sm font-bold text-ink">
-              {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <button className="h-10 rounded-lg px-3 text-[13px] font-bold text-ember-ink hover:bg-paper-2">{t.today2.change}</button>
-          </form>
-        )}
-      </section>
+        </section>
+      ) : (
+        <section className="fade-up relative mx-[18px] mt-3 overflow-hidden rounded-[22px] border border-[#3A2414] bg-[#16171A] p-4">
+          <div aria-hidden className="glow-card pointer-events-none absolute -top-20 end-[-40px] h-[220px] w-[260px] rounded-full" style={{ background: 'radial-gradient(circle, rgba(255,107,26,.22), rgba(255,107,26,0) 70%)' }} />
+          <div className="relative">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#FF8A3D]">{label}</span>
+              {place && <span className="truncate text-xs text-[#9A9893]">{place}</span>}
+            </div>
+            {preview.rows.length > 0 || openWorkout ? (
+              <h2 className="mt-1.5 text-2xl font-black leading-[1.15]">{title}</h2>
+            ) : (
+              <p className="mt-1.5 text-sm text-muted">{h.nothingFits}</p>
+            )}
+            {(preview.rows.length > 0 || openWorkout) && (
+              <div className="mt-2.5 flex gap-2">
+                {preview.rows.slice(0, 3).map((r) => (
+                  <Link key={r.exercise.id} href={`/exercises/${r.exercise.id}`} className="size-[52px] flex-none overflow-hidden rounded-[14px] bg-[#1C1D21]">
+                    <ExerciseDemo demo={demoFor(r.exercise.id, { primary: r.exercise.primary_muscle, measure: r.exercise.measure_type })}
+                      label={tc.demo(localName(r.exercise, locale))} size="sm" className="size-[52px]" />
+                  </Link>
+                ))}
+                <p className="flex flex-1 flex-col justify-center ps-1 text-xs leading-[1.4] text-soft">
+                  {openWorkout ? h.openNote : <span><b className="text-paper">{h.whatChanged}</b> {preview.explanation}</span>}
+                </p>
+              </div>
+            )}
+            {(openWorkout || preview.rows.length > 0) && (
+              <SlideToStart action={startWorkout} label={openWorkout ? tc.slideResume : tc.slide} opened={tc.opened} aria={tc.slideAria} />
+            )}
+          </div>
+          {!openWorkout && (preview.rows.length > 1 || isTrainingDay) && (
+            <div className="relative mt-2 flex items-center justify-center gap-1 text-[13px] font-bold text-muted">
+              {preview.rows.length > 1 && (
+                <form action={startWorkout}>
+                  <input type="hidden" name="short" value="1" />
+                  <button type="submit" className="h-10 rounded-xl px-3 hover:bg-raised hover:text-soft">{t.today2.short}</button>
+                </form>
+              )}
+              {preview.rows.length > 1 && isTrainingDay && <span aria-hidden>·</span>}
+              {isTrainingDay && <Link href="/week" className="flex h-10 items-center rounded-xl px-3 hover:bg-raised hover:text-soft">{t.today2.move}</Link>}
+            </div>
+          )}
+          {!openWorkout && places.length > 1 && (
+            <form action={pickPlace} className="relative mt-1.5 flex items-center gap-2 border-t border-line pt-2.5">
+              <label htmlFor="place" className="text-xs text-muted">{t.today2.place}</label>
+              <select id="place" name="place" defaultValue={location?.id}
+                className="h-10 min-w-0 flex-1 rounded-lg border border-line-2 bg-raised px-2 text-sm font-bold text-paper">
+                {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <button className="h-10 rounded-lg px-3 text-[13px] font-bold text-[#FF8A3D] hover:bg-raised">{t.today2.change}</button>
+            </form>
+          )}
+        </section>
+      )}
 
       {/* ── Goals ─────────────────────────────────────────────────── */}
       <section className="mx-[18px] mt-3 grid grid-cols-2 gap-2">

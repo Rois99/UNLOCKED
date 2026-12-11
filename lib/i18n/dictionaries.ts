@@ -5,6 +5,7 @@
 
 import { screensEn, screensHe } from './screens';
 import { flowEn, flowHe } from './flow';
+import { todayCardEn, todayCardHe } from './todayCard';
 import { featuresEn, featuresHe } from './features';
 import { funEn, funHe } from './fun';
 import { landingEn, landingHe } from './landing';
@@ -289,6 +290,7 @@ const en = {
   ...funEn,
   ...landingEn,
   ...flowEn,
+  ...todayCardEn,
 };
 
 export type Dictionary = typeof en;
@@ -570,6 +572,7 @@ const he: Dictionary = {
   ...funHe,
   ...landingHe,
   ...flowHe,
+  ...todayCardHe,
 };
 
 export const dictionaries: Record<Locale, Dictionary> = { en, he };

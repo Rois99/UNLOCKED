@@ -179,6 +179,17 @@ body {
 .nudge   { animation: nudge 1.6s ease-in-out infinite; }
 .rise-in { animation: rise-in .6s cubic-bezier(.2, .8, .2, 1) both; }
 [dir='rtl'] .deck-in, [dir='rtl'] .nudge { --from: -1; }
+@keyframes slide-arrow { 0% { opacity: .2; transform: translateX(0) } 50% { opacity: 1 } 100% { opacity: .2; transform: translateX(-6px) } }
+@keyframes shimmer-text { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+@keyframes rays-spin { to { transform: rotate(360deg) } }
+@keyframes chip-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@keyframes glow-card { 0%, 100% { opacity: .75 } 50% { opacity: 1 } }
+.slide-arrow  { animation: slide-arrow 1.2s ease-in-out infinite; }
+.shimmer-text { background: linear-gradient(90deg, #77757F 0%, #77757F 40%, #F4F2EF 50%, #77757F 60%, #77757F 100%); background-size: 200% 100%;
+                -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer-text 2.4s linear infinite; }
+.rays-spin    { animation: rays-spin 12s linear infinite; }
+.chip-in      { animation: chip-in .4s cubic-bezier(.2, .8, .2, 1) both; }
+.glow-card    { animation: glow-card 3.2s ease-in-out infinite; }
 
 .confetti-piece {
   position: absolute; top: 0; left: 50%; width: 8px; height: 12px; border-radius: 2px;
@@ -188,7 +199,9 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .pop, .shine, .sheet-in, .stagger > *, .fade-up, .fade-in, .bump, .swap-in, .fill-in,
   .flicker, .float, .glow, .coin-up, .grow-x, .reveal, .sweep::after, .confetti-piece,
-  .mpulse, .cue-in, .ring-out, .breathe, .card-in, .screen-in, .gold-pop, .tick, .deck-in, .nudge, .rise-in { animation: none !important; }
+  .mpulse, .cue-in, .ring-out, .breathe, .card-in, .screen-in, .gold-pop, .tick, .deck-in, .nudge, .rise-in,
+  .slide-arrow, .shimmer-text, .rays-spin, .chip-in, .glow-card { animation: none !important; }
+  .shimmer-text { color: #C9C6C0; background: none; }
   .fill-x { animation-duration: .01s !important; }
   .confetti-piece { display: none; }
   :where(button, [role='button'], a.press):active { transform: none; }
