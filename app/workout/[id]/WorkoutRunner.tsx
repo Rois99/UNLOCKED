@@ -264,7 +264,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 
       {current && nextSet && demo ? (
         <div key={current.id} className="swap-in">
-          <SetStage demo={demo} name={current.name} chips={current.guide.muscles.filter((m) => m.role === 'primary').map((m) => m.name)} locale={locale} d={d} />
+          <SetStage key={nextSet.id} target={nextSet.planned} seconds={current.measure.startsWith('seconds')} demo={demo} name={current.name} chips={current.guide.muscles.filter((m) => m.role === 'primary').map((m) => m.name)} locale={locale} d={d} />
 
           <button type="button" onClick={() => setSheet('about')}
             className="mx-[18px] mt-2.5 flex h-[54px] w-[calc(100%-36px)] items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 text-start">

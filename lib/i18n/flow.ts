@@ -42,6 +42,8 @@ export const flowEn = {
       nextLine:  'Next:',
       restAfter: (t: string) => `Rest after: ${t}`,
       demoReps:  (n: number) => `demo rep ${n}`,
+      followAlong: 'Follow along',
+      followDone: 'Target reached · tap to go again',
     },
     sheet: {
       title:     'What’s working here?',
@@ -153,6 +155,8 @@ export const flowHe: FlowDictionary = {
       nextLine:  'הבא:',
       restAfter: (t) => `מנוחה אחרי הסט: ${t}`,
       demoReps:  (n) => `חזרה ${n} בהדמיה`,
+      followAlong: 'בצע איתו',
+      followDone: 'הגעת ליעד · הקש לסבב נוסף',
     },
     sheet: {
       title:     'מה עובד פה?',

@@ -161,7 +161,7 @@ const legRaise: Demo = {
   poses: [{ ...HANG, legN: fk(2, 2), legF: fk(0, 0) }, { ...HANG, torso: -16, hip: hipUnder([139, BAR_Y + 78], -16), legN: fk(96, 96), legF: fk(94, 94) }],
 };
 
-// Front views of the bar: wide, archer, commando.
+// Front views of the bar: wide, archer.
 const FRONT_BAR: Prop = { t: 'bar', x: 150, y: BAR_Y, w: 170 };
 const frontHang = (hw: number, shY: number): Pose => ({
   hip: [150, shY + 72], torso: 0, armN: to(150 + hw, BAR_Y), armF: to(150 - hw, BAR_Y),
@@ -194,24 +194,23 @@ const archerPullup: Demo = {
   glow: ['uarm', 'chest'], hints: { elbow: [0.35, 1] }, tempo: [1, 1, 2],
 };
 
-const commandoBottom: Pose = {
-  hip: [150, BAR_Y + 80 + 72], torso: 0, armN: to(154, BAR_Y), armF: to(146, BAR_Y),
-  legN: to(156, BAR_Y + 80 + 72 + 90), legF: to(144, BAR_Y + 80 + 72 + 90),
-};
-const commandoTop = (dir: 1 | -1): Pose => ({
-  ...commandoBottom, hip: [150 - dir * 10, 62 + 72], torso: dir * 10, head: dir * 18,
-  legN: to(150 - dir * 10 + 6, 62 + 72 + 88), legF: to(150 - dir * 10 - 6, 62 + 72 + 88),
-});
+// Commando: seen from the side, hands one in front of the other along the bar,
+// head passing the bar on alternating sides.
+const commandoHands = { armN: to(160, BAR_Y), armF: to(140, BAR_Y) };
 const commandoPullup: Demo = {
-  view: 'front', props: [{ t: 'barEnd', x: 150, y: BAR_Y }],
-  poses: [commandoBottom, commandoTop(1), commandoTop(-1)],
+  view: 'side', props: [{ ...BAR, w: 110 }],
+  poses: [
+    { ...HANG, ...commandoHands },
+    { ...TOP, ...commandoHands, head: 14 },
+    { ...TOP, ...commandoHands, head: -14, torso: -4, hip: hipUnder([131, 48], -4) },
+  ],
   phases: [
     { cue: 'pull', to: 1, s: 1, on: true },
     { cue: 'lower', to: 0, s: 2, on: true, rep: true },
     { cue: 'pull', to: 2, s: 1, on: true },
     { cue: 'lower', to: 0, s: 2, on: true, rep: true },
   ],
-  glow: ['uarm', 'chest', 'core'], hints: { elbow: [0.4, 1] }, tempo: [1, 0, 2],
+  glow: ['uarm', 'chest', 'core'], hints: pullHints, tempo: [1, 0, 2],
 };
 
 // Australian row: body straight from the heels, pivoting toward a low bar.

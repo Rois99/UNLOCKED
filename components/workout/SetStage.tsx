@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { sounds } from '@/lib/sound';
 import ExerciseDemo from '@/components/exercise/ExerciseDemo';
 import { cueWords } from '@/components/exercise/ExerciseGuideView';
 import type { Demo } from '@/lib/exercises/demos';
@@ -12,8 +13,10 @@ import type { Dictionary, Locale } from '@/lib/i18n/dictionaries';
  * it, pause and half speed. Its own component, so the demo's phase changes
  * never re-render the rest of the workout screen.
  */
-function SetStage({ demo, name, chips, locale, d, height = 330 }: {
+function SetStage({ demo, name, chips, locale, d, height = 330, target, seconds = false }: {
   demo: Demo; name: string; chips: string[]; locale: Locale; d: Dictionary; height?: number;
+  /** The planned reps (or seconds) of this set: the demo counts along up to it. */
+  target?: number; seconds?: boolean;
 }) {
   const s = d.flow.set;
   const [paused, setPaused] = useState(false);
@@ -24,6 +27,26 @@ function SetStage({ demo, name, chips, locale, d, height = 330 }: {
   const onPhase = useCallback((v: boolean) => setOn(v), []);
   const tempo = demo.tempo;
 
+  // Follow along: count the demo's reps (or the seconds of a hold) up to the
+  // planned number, then stop the figure there. Tap the counter for another round.
+  const [round, setRound] = useState(0);
+  const [count, setCount] = useState(0);
+  const goal = target && target > 0 ? target : 0;
+  const reached = goal > 0 && count >= goal;
+  const stopped = paused || reached;
+  const onRep = useCallback((n: number) => { if (!seconds) setCount(n); }, [seconds]);
+  useEffect(() => {
+    if (!seconds || stopped || !goal) return;
+    const id = setInterval(() => setCount((c) => c + 1), slow ? 2000 : 1000);
+    return () => clearInterval(id);
+  }, [seconds, stopped, goal, slow]);
+  const chimed = useRef(false);
+  useEffect(() => {
+    if (reached && !chimed.current) { chimed.current = true; sounds.rest(); }
+    if (!reached) chimed.current = false;
+  }, [reached]);
+  const again = () => { setCount(0); setRound((r) => r + 1); setTouched(true); };
+
   return (
     <section className="relative mx-[18px] mt-3 overflow-hidden rounded-[26px] border border-divider bg-[#131417]" style={{ height }}>
       <div aria-hidden className="absolute inset-0" style={{ background: 'radial-gradient(circle at 50% 38%, rgba(255,107,26,.16), rgba(255,107,26,0) 62%)' }} />
@@ -31,10 +54,20 @@ function SetStage({ demo, name, chips, locale, d, height = 330 }: {
         {tempo ? <><span className="num" dir="ltr">{tempo.join('·')}</span> {s.tempo}</> : s.hold}
       </span>
       <ExerciseDemo
-        demo={demo} label={name} cues={cues} size="lg" playing={!paused} speed={slow ? 0.5 : 1}
-        force={touched} onPhase={onPhase}
+        key={round}
+        demo={demo} label={name} cues={cues} size="lg" playing={!stopped} speed={slow ? 0.5 : 1}
+        force={touched || round > 0} onPhase={onPhase} onRep={onRep}
         className="absolute inset-x-0 bottom-[60px] top-0" svgClassName="absolute inset-x-0 bottom-0 top-9 h-[calc(100%-36px)] w-full"
       />
+      {goal > 0 && (
+        <button type="button" onClick={again} disabled={!reached}
+          className={`absolute end-4 top-12 z-10 flex flex-col items-end rounded-2xl px-3 py-1.5 transition-colors duration-300 ${reached ? 'bg-ember-bg' : ''}`}>
+          <span className="text-[11px] text-muted">{reached ? s.followDone : s.followAlong}</span>
+          <span className={`num text-[28px] font-black leading-none ${reached ? 'text-ember-3' : 'text-soft'}`} dir="ltr">
+            {Math.min(count, goal)}<span className="text-[15px] text-muted">/{goal}</span>
+          </span>
+        </button>
+      )}
       <div className="absolute inset-x-3 bottom-3 z-10 flex items-center gap-2">
         <button type="button" onClick={() => { setPaused(!paused); setTouched(true); }} aria-label={paused ? s.play : s.pause}
           className="flex size-11 items-center justify-center rounded-full bg-[#26272C]">
