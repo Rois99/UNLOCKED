@@ -172,6 +172,13 @@ body {
 @keyframes clip-rtl { from { clip-path: inset(0 0 0 100%) } to { clip-path: inset(0 0 0 0) } }
 .gold-pop  { animation: gold-pop .45s cubic-bezier(.3, .7, .4, 1.4); }
 .tick      { animation: tick 1.2s ease-in-out infinite; }
+@keyframes deck-in { from { opacity: 0; transform: translateX(calc(var(--from, 1) * 40px)) rotate(calc(var(--from, 1) * 4deg)) scale(.96) } to { opacity: 1; transform: none } }
+@keyframes nudge   { 0%, 100% { transform: translateX(0) } 50% { transform: translateX(calc(var(--from, 1) * 5px)) } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px) } to { opacity: 1; transform: none } }
+.deck-in { animation: deck-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+.nudge   { animation: nudge 1.6s ease-in-out infinite; }
+.rise-in { animation: rise-in .6s cubic-bezier(.2, .8, .2, 1) both; }
+[dir='rtl'] .deck-in, [dir='rtl'] .nudge { --from: -1; }
 
 .confetti-piece {
   position: absolute; top: 0; left: 50%; width: 8px; height: 12px; border-radius: 2px;
@@ -181,7 +188,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .pop, .shine, .sheet-in, .stagger > *, .fade-up, .fade-in, .bump, .swap-in, .fill-in,
   .flicker, .float, .glow, .coin-up, .grow-x, .reveal, .sweep::after, .confetti-piece,
-  .mpulse, .cue-in, .ring-out, .breathe, .card-in, .screen-in, .gold-pop, .tick { animation: none !important; }
+  .mpulse, .cue-in, .ring-out, .breathe, .card-in, .screen-in, .gold-pop, .tick, .deck-in, .nudge, .rise-in { animation: none !important; }
   .fill-x { animation-duration: .01s !important; }
   .confetti-piece { display: none; }
   :where(button, [role='button'], a.press):active { transform: none; }
