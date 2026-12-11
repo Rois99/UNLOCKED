@@ -190,6 +190,12 @@ body {
 .rays-spin    { animation: rays-spin 12s linear infinite; }
 .chip-in      { animation: chip-in .4s cubic-bezier(.2, .8, .2, 1) both; }
 .glow-card    { animation: glow-card 3.2s ease-in-out infinite; }
+/* The landing deck's slide-to-start mock: the knob slides across by itself, then the track fills. */
+@keyframes demo-knob { 0%, 15% { transform: none } 60%, 85% { transform: translateX(calc(var(--dir, 1) * (var(--travel, 200px)))) } 100% { transform: none } }
+@keyframes demo-fill { 0%, 15% { width: 44px } 60%, 85% { width: 100% } 100% { width: 44px } }
+.demo-knob { animation: demo-knob 3.2s cubic-bezier(.5, 0, .3, 1) infinite; --travel: calc(100cqw - 44px); }
+.demo-fill { animation: demo-fill 3.2s cubic-bezier(.5, 0, .3, 1) infinite; width: 44px; }
+[dir='rtl'] .demo-knob { --dir: -1; }
 
 .confetti-piece {
   position: absolute; top: 0; left: 50%; width: 8px; height: 12px; border-radius: 2px;
@@ -200,7 +206,7 @@ body {
   .pop, .shine, .sheet-in, .stagger > *, .fade-up, .fade-in, .bump, .swap-in, .fill-in,
   .flicker, .float, .glow, .coin-up, .grow-x, .reveal, .sweep::after, .confetti-piece,
   .mpulse, .cue-in, .ring-out, .breathe, .card-in, .screen-in, .gold-pop, .tick, .deck-in, .nudge, .rise-in,
-  .slide-arrow, .shimmer-text, .rays-spin, .chip-in, .glow-card { animation: none !important; }
+  .slide-arrow, .shimmer-text, .rays-spin, .chip-in, .glow-card, .demo-knob, .demo-fill { animation: none !important; }
   .shimmer-text { color: #C9C6C0; background: none; }
   .fill-x { animation-duration: .01s !important; }
   .confetti-piece { display: none; }

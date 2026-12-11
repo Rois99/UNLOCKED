@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Avatar from '@/components/avatar/Avatar';
 import ExerciseDemo from '@/components/exercise/ExerciseDemo';
 import { cueWords } from '@/components/exercise/ExerciseGuideView';
-import { CheckIcon, CupIcon, FlameIcon } from '@/components/ui/icons';
+import { CupIcon, FlameIcon } from '@/components/ui/icons';
 import { demoFor } from '@/lib/exercises/demos';
 import type { Dictionary, Locale } from '@/lib/i18n/dictionaries';
 import type { Muscle } from '@/lib/training/muscles';
@@ -44,6 +44,7 @@ export default function LandingDeck({ l, locale }: { l: L; locale: Locale }) {
   };
 
   const demo = useMemo(() => demoFor('dip'), []);
+  const mini = useMemo(() => ['pullup', 'dip', 'bodyweight_squat'].map((id) => demoFor(id)), []);
   const cues = useMemo(() => cueWords(locale), [locale]);
   const card = l.deck[i];
 
@@ -64,15 +65,28 @@ export default function LandingDeck({ l, locale }: { l: L; locale: Locale }) {
               </>
             )}
             {i === 1 && (
-              <div className="absolute inset-x-[22px] top-[44px] rounded-[20px] bg-paper p-4 text-ink">
-                <div className="text-[11px] font-extrabold text-[#B4470D]">{l.todayKick}</div>
-                <div className="mt-1 text-xl font-black">{l.todayTitle}</div>
-                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-                  <div className="flex h-10 items-center justify-center gap-1 rounded-[11px] bg-ember text-xs font-extrabold text-ink"><CheckIcon size={12} />{l.todayDays[0]}</div>
-                  <div className="flex h-10 items-center justify-center rounded-[11px] border-2 border-ember text-xs font-extrabold text-[#FF8A3D]">{l.todayDays[1]}</div>
-                  <div className="flex h-10 items-center justify-center rounded-[11px] border-[1.5px] border-dashed border-[#3A3B40] text-xs font-extrabold text-[#9A9893]">{l.todayDays[2]}</div>
+              <div className="absolute inset-x-4 top-[40px] overflow-hidden rounded-[20px] border border-[#3A2414] bg-[#16171A] p-3.5">
+                <div aria-hidden className="glow-card pointer-events-none absolute -top-16 end-[-30px] h-[180px] w-[210px] rounded-full" style={{ background: 'radial-gradient(circle, rgba(255,107,26,.24), rgba(255,107,26,0) 70%)' }} />
+                <div className="relative">
+                  <div className="text-[11px] font-extrabold text-[#FF8A3D]">{l.todayKick}</div>
+                  <div className="mt-1 text-lg font-black leading-tight">{l.todayTitle}</div>
+                  <div className="mt-2 flex gap-1.5">
+                    {mini.map((d, k) => (
+                      <div key={k} className="size-11 overflow-hidden rounded-xl bg-[#1C1D21]">
+                        <ExerciseDemo demo={d} label="" size="sm" className="size-11" />
+                      </div>
+                    ))}
+                  </div>
+                  <div aria-hidden className="relative mt-2.5 h-12 overflow-hidden rounded-3xl border-[1.5px] border-[#3A2414] bg-ink [container-type:inline-size]">
+                    <div className="demo-fill absolute inset-y-0 start-0 rounded-3xl bg-linear-to-r from-ember to-[#FF8A3D] rtl:bg-linear-to-l" />
+                    <div className="absolute inset-0 flex items-center justify-center ps-10">
+                      <span className="shimmer-text text-[13px] font-extrabold">{l.todayStart}</span>
+                    </div>
+                    <div className="demo-knob absolute start-1 top-1 flex size-9 items-center justify-center rounded-full bg-paper shadow-[0_3px_10px_rgba(0,0,0,.4)]">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E0F11" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+                    </div>
+                  </div>
                 </div>
-                <div className="mt-2.5 flex h-[42px] items-center justify-center rounded-xl bg-ink text-sm font-black text-paper">{l.todayStart}</div>
               </div>
             )}
             {i === 2 && (
