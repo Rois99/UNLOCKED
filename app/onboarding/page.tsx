@@ -38,7 +38,11 @@ export default async function OnboardingPage() {
         }),
         trophies: (trophies ?? [])
           .filter((tr) => exById.get(tr.exercise_id!)?.goal_id === g.id)
-          .map((tr) => ({ id: tr.id, name: localName(tr, locale) })),
+          .map((tr) => ({
+            id: tr.id, name: localName(tr, locale),
+            // The stage of the trophy's own exercise: the opening check asks no harder than that.
+            stage: track.find((s) => s.exercise_id === tr.exercise_id)?.stage ?? track[track.length - 1]?.stage ?? 1,
+          })),
       };
     })
     .filter((g) => g.stages.length > 0);

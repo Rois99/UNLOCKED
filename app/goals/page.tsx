@@ -101,9 +101,37 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           <div className="mt-2 space-y-2">
             {free.map((tr) => {
               const track = stages.filter((s) => s.goal_id === tr.id).sort((a, b) => b.stage - a.stage);
-              const start = knownFor(tr.id, track[0].exercise_id);
-              const topName = exName(track[0].exercise_id);
               const trackTrophies = (trophies ?? []).filter((s) => exById.get(s.exercise_id!)?.goal_id === tr.id);
+              // The opening question for one choice: a trophy asks about its own exercise, never a harder one.
+              const startFor = (capStage: number) => {
+                const capped = track.filter((s) => s.stage <= capStage);
+                const top = capped[0];
+                const start = knownFor(tr.id, top.exercise_id);
+                const topName = exName(top.exercise_id);
+                return {
+                  topMin: top.target_min, suggest: start.suggest,
+                  stages: capped.slice(1).map((s) => ({ stage: s.stage, label: gp.stageOpt(s.stage, exName(s.exercise_id), s.target_min) })),
+                  text: {
+                    count: gs.count(topName),
+                    note: start.known && start.suggest !== null
+                      ? (start.reduced && start.daysAgo !== null
+                        ? gs.stale(start.known.value, topName, gs.ago(start.daysAgo), start.suggest)
+                        : gs.recent(start.known.value, topName))
+                      : null,
+                    noteWarn: start.reduced,
+                    hint: gs.countHint,
+                    below: gs.below(top.target_min, topName),
+                    startTop: gs.startTop(topName),
+                  },
+                };
+              };
+              const options = [
+                ...trackTrophies.map((s) => ({
+                  value: `trophy:${s.id}`, label: gp.trophy(localName(s, locale)), personal: false,
+                  start: startFor(track.find((st) => st.exercise_id === s.exercise_id)?.stage ?? track[0].stage),
+                })),
+                { value: 'personal', label: gp.personal, personal: true, start: startFor(track[0].stage) },
+              ];
               return (
                 <details key={tr.id} className="rounded-xl border border-line-2">
                   <summary className="flex h-12 cursor-pointer list-none items-center justify-between px-3 text-sm font-bold">
@@ -111,29 +139,8 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                   </summary>
                   <form action={addGoal} className="border-t border-line px-3 pb-3">
                     <input type="hidden" name="goal" value={tr.id} />
-                    <label className="mt-3 block text-xs text-muted" htmlFor={`choice-${tr.id}`}>{gp.kind}</label>
-                    <select id={`choice-${tr.id}`} name="choice" className={field}>
-                      {trackTrophies.map((s) => <option key={s.id} value={`trophy:${s.id}`}>{gp.trophy(localName(s, locale))}</option>)}
-                      <option value="personal">{gp.personal}</option>
-                    </select>
-                    <label className="mt-2 block text-xs text-muted" htmlFor={`target-${tr.id}`}>{gp.target} ({gp.personal})</label>
-                    <input id={`target-${tr.id}`} name="target" type="number" inputMode="numeric" min={1} max={999} className={field} />
-                    <GoalStart
-                      trackId={tr.id} topMin={track[0].target_min} suggest={start.suggest}
-                      stages={track.slice(1).map((s) => ({ stage: s.stage, label: gp.stageOpt(s.stage, exName(s.exercise_id), s.target_min) }))}
-                      text={{
-                        count: gs.count(topName),
-                        note: start.known && start.suggest !== null
-                          ? (start.reduced && start.daysAgo !== null
-                            ? gs.stale(start.known.value, topName, gs.ago(start.daysAgo), start.suggest)
-                            : gs.recent(start.known.value, topName))
-                          : null,
-                        noteWarn: start.reduced,
-                        hint: gs.countHint,
-                        below: gs.below(track[0].target_min, topName),
-                        startTop: gs.startTop(topName),
-                      }}
-                      field={field} />
+                    <GoalStart trackId={tr.id} options={options} field={field}
+                      labels={{ kind: gp.kind, target: `${gp.target} (${gp.personal})` }} />
                     <button className="mt-3 h-11 w-full rounded-xl bg-ember text-sm font-black text-ink hover:bg-ember-2">{gp.save}</button>
                   </form>
                 </details>

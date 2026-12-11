@@ -13,7 +13,7 @@ export type OnboardingGoal = {
   id:       string;
   name:     string;
   stages:   { stage: number; exerciseName: string; targetMin: number }[];
-  trophies: { id: string; name: string }[];
+  trophies: { id: string; name: string; stage: number }[];
 };
 
 type Choice = { goalId: string; kind: 'trophy' | 'personal'; skillId?: string; target?: number };
@@ -97,8 +97,14 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
   };
 
   // ── Opening check: ask the hardest exercise first, step down on a low answer ──
+  // A trophy caps it at its own exercise: "50 squats" asks about squats, not a harder variation.
+  const checkStages = (goal: OnboardingGoal) => {
+    const c = choices.find((x) => x.goalId === goal.id);
+    const cap = c?.kind === 'trophy' ? goal.trophies.find((tr) => tr.id === c.skillId)?.stage : undefined;
+    return [...goal.stages].filter((s) => cap === undefined || s.stage <= cap).sort((a, b) => b.stage - a.stage);
+  };
   const answerCheck = (goal: OnboardingGoal, raw: number) => {
-    const desc = [...goal.stages].sort((a, b) => b.stage - a.stage);
+    const desc = checkStages(goal);
     const cur  = checks[goal.id] ?? { q: 0, value: '', stage: null };
     const s    = desc[cur.q];
     if (raw >= s.targetMin)             setChecks({ ...checks, [goal.id]: { ...cur, stage: s.stage } });
@@ -317,7 +323,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
           <p className="text-sm text-muted">{t.testHelp}</p>
           {choices.map((c) => {
             const g    = goalById.get(c.goalId)!;
-            const desc = [...g.stages].sort((a, b) => b.stage - a.stage);
+            const desc = checkStages(g);
             const cur  = checks[g.id] ?? { q: 0, value: '', stage: null };
             const q    = desc[cur.q];
             return (

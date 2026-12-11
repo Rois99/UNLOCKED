@@ -66,11 +66,16 @@ export async function addGoal(formData: FormData) {
   // At or above the top stage's minimum: start there, with that number as the baseline.
   // Below it: the easier stage the user picked.
   if (!Number.isInteger(count) || count < 0 || count > 999) done('count');
-  const topStage = track![track!.length - 1];
+  // A trophy's own exercise is the top of the question: "50 squats" starts no higher than squats.
+  let topStage = track![track!.length - 1];
+  if (choice.startsWith('trophy:')) {
+    const { data: sk } = await supabaseAdmin.from('skills').select('exercise_id').eq('id', choice.slice('trophy:'.length)).maybeSingle();
+    topStage = track!.find((s) => s.exercise_id === sk?.exercise_id) ?? topStage;
+  }
   const { data: topRow } = await supabaseAdmin.from('progression_stages').select('target_min').eq('goal_id', goalId).eq('stage', topStage.stage).maybeSingle();
   const atTop = count >= (topRow?.target_min ?? 1);
   const stage = atTop ? topStage.stage : Number(formData.get('stage'));
-  if (!Number.isInteger(stage) || stage < 1 || stage > track!.length) done('goal');
+  if (!Number.isInteger(stage) || stage < 1 || stage > topStage.stage) done('goal');
   const baseline = atTop && count > 0 ? { baseline_value: count, baseline_at: new Date().toISOString() } : {};
 
   const priority = ids.length + 1;
