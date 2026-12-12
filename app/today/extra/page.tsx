@@ -29,6 +29,7 @@ export default async function ExtraPage({ searchParams }: { searchParams: Promis
     const p = kind as 'legs' | 'pull' | 'push' | 'core';
     if ((data.today.get(p) ?? 0) >= 4) return x.why.today;
     if (data.next.includes(p)) return x.why.next;
+    if (done >= target) return x.why.full(done);
     return x.why.behind(done, target);
   };
 
@@ -84,7 +85,7 @@ export default async function ExtraPage({ searchParams }: { searchParams: Promis
             const done = data.week.get(p) ?? 0;
             return (
               <div key={p}>
-                <div className="flex justify-between text-xs"><span className="font-bold">{x.names[p]}</span><span className="text-muted">{done} / {target}</span></div>
+                <div className="flex justify-between text-xs"><span className="font-bold">{x.names[p]}</span><span dir="ltr" className="text-muted">{done} / {target}</span></div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-raised">
                   <div className="h-full rounded-full bg-ember" style={{ width: `${Math.min(100, Math.round((done / target) * 100))}%` }} />
                 </div>
