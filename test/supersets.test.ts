@@ -54,8 +54,8 @@ describe('supersets stay in one area of the place', () => {
   const press = { id: 'press', muscle: 'chest', equipment: ['dumbbells', 'bench'] };
   const pushup = { id: 'pushup', muscle: 'chest', equipment: [] };
   const plank = { id: 'plank', muscle: 'core', equipment: [] };
-  it('before any answer: bar with dip bars, weights apart, floor work anywhere', () => {
-    expect(pairScore(dipsBars, pullBar)).toBe(3);
+  it('before any answer: nothing assumed near, floor work anywhere', () => {
+    expect(pairScore(dipsBars, pullBar)).toBe(0);
     expect(pairScore(dipsBars, row)).toBe(0);
     expect(pairScore(row, pushup)).toBe(3);
     expect(pairScore(dipsBars, plank)).toBe(1);

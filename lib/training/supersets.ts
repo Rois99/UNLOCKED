@@ -23,8 +23,8 @@ export type PairItem = { id: string; muscle: string; secondary?: string[]; tabat
  *  - dips_weights: are the dip bars near the weights and bench?
  * Near things form one area; a pair stays inside an area. Floor and
  * bodyweight work (push-ups, squats, core) and bands go anywhere.
- * Before an answer: bar and dip bars together (usual on a power tower or in
- * a park), weights apart.
+ * Before an answer nothing is assumed near (Roi: ask first), so only pairs
+ * within one group or with floor work are made until the user answers.
  */
 export type Group = 'bar' | 'dips' | 'weights';
 const GROUP_OF: Record<string, Group> = {
@@ -36,7 +36,7 @@ export type SpotQuestion = (typeof SPOT_QUESTIONS)[number];
 export type Spots = Partial<Record<SpotQuestion, boolean>>;
 export const isSpotQuestion = (v: unknown): v is SpotQuestion => (SPOT_QUESTIONS as readonly string[]).includes(v as string);
 const ENDS: Record<SpotQuestion, [Group, Group]> = { bar_dips: ['bar', 'dips'], bar_weights: ['bar', 'weights'], dips_weights: ['dips', 'weights'] };
-const DEFAULT: Record<SpotQuestion, boolean> = { bar_dips: true, bar_weights: false, dips_weights: false };
+const DEFAULT: Record<SpotQuestion, boolean> = { bar_dips: false, bar_weights: false, dips_weights: false };
 
 export function groupOf(equipment: string[] = []): Group | null {
   for (const e of equipment) if (GROUP_OF[e]) return GROUP_OF[e];
