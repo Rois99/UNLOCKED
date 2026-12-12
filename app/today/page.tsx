@@ -23,6 +23,7 @@ import { duoWeek, loadPartnership, unseenNudge } from '@/lib/social/partner';
 import { dayPart } from '@/lib/time';
 import type { Weekday } from '@/types';
 import { cancelWorkout, startWorkout } from '@/app/workout/actions';
+import { estimateMinutes } from '@/lib/training/styles';
 import { loadPlaces, todaysLocation } from '@/lib/training/location';
 import { pickPlace } from './actions';
 import ExerciseDemo from '@/components/exercise/ExerciseDemo';
@@ -105,9 +106,13 @@ export default async function TodayPage() {
 
   // ── Today's workout preview ─────────────────────────────────────────────
   const nextDay = plan.days.find((d) => d > today) ?? plan.days[0];
+  // The workout's own length (a merged one runs longer than the session setting).
+  const minutes = preview.rows.length > 0 ? estimateMinutes(preview.rows.map((r) => ({
+    sets: r.sets, planned: r.planned, rest: r.stage.rest_seconds, measure: r.exercise.measure_type, tabata: r.role === 'tabata',
+  }))) : plan.minutes;
   const label = openWorkout || isTrainingDay
-    ? h.todaysWorkout(plan.minutes)
-    : nextDay !== undefined ? h.nextWorkout(t.weekdays[nextDay], plan.minutes) : h.extraWorkout(plan.minutes);
+    ? h.todaysWorkout(minutes)
+    : nextDay !== undefined ? h.nextWorkout(t.weekdays[nextDay], minutes) : h.extraWorkout(minutes);
   const title = preview.rows.map((r) => localName(r.exercise, locale)).join(', ');
   const location = places.find((p) => p.id === locationId) ?? places.find((p) => p.isDefault) ?? places[0];
   const place = location?.name ?? '';

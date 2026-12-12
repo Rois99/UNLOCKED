@@ -83,6 +83,8 @@ export type WeekPlan = {
   mergedDone: number;
   /** The merge columns exist (their migration ran). */
   mergeReady: boolean;
+  /** The day the merge freed (put back when it is cancelled; null before its migration). */
+  mergeDrop: number | null;
 };
 export const loadWeekPlan = cache(async (userId: string): Promise<WeekPlan> => {
   const sunday = isoDate(weekStart(new Date()));
@@ -96,7 +98,20 @@ export const loadWeekPlan = cache(async (userId: string): Promise<WeekPlan> => {
   return {
     days, minutes: (schedule?.session_minutes as number | undefined) ?? 45,
     mergePending: Boolean(override?.merge_pending), mergedDone: Number(override?.merged_done ?? 0), mergeReady: !noMerge,
+    mergeDrop: typeof override?.merge_drop === 'number' ? override.merge_drop : null,
   };
+});
+
+/** Next week's plan (from Sunday): its own override row, else the regular schedule. */
+export const loadNextWeek = cache(async (userId: string): Promise<{ days: Weekday[]; mergePending: boolean; mergeDrop: number | null; start: string }> => {
+  const next = new Date(weekStart(new Date()).getTime() + 7 * 86_400_000 + 3_600_000 * 3);
+  const start = isoDate(weekStart(next));
+  const [{ data: schedule }, { data: override }] = await Promise.all([
+    supabaseAdmin.from('user_schedules').select('training_days').eq('user_id', userId).maybeSingle(),
+    supabaseAdmin.from('schedule_overrides').select('*').eq('user_id', userId).eq('week_start', start).maybeSingle(),
+  ]);
+  const days = ((override?.training_days ?? schedule?.training_days ?? []) as Weekday[]).slice().sort((a, b) => a - b);
+  return { days, mergePending: Boolean(override?.merge_pending), mergeDrop: typeof override?.merge_drop === 'number' ? override.merge_drop : null, start };
 });
 
 /**

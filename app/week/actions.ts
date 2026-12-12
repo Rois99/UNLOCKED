@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { isoDate, loadHistory, loadWeekPlan } from '@/lib/training/history';
+import { isoDate, loadHistory, loadNextWeek, loadWeekPlan } from '@/lib/training/history';
 import { weekStart } from '@/lib/progress';
 import { moveDay, weekBalance } from '@/lib/training/rules';
 
@@ -55,14 +55,33 @@ export async function applyDays(days: number[]) {
   done('/today');
 }
 
+/** Saves a merge row; without the merge_drop column (older database) it saves the rest. */
+async function upsertMerge(row: Record<string, unknown>) {
+  const { error } = await supabaseAdmin.from('schedule_overrides').upsert(row);
+  if (error) {
+    const { merge_drop: _, ...rest } = row;
+    void _;
+    await supabaseAdmin.from('schedule_overrides').upsert(rest);
+  }
+}
+
 /**
- * Busy week: two of the remaining workouts become one longer one. The week
- * loses a day (the last planned one still ahead, else a missed one) and the
- * next regular workout covers two days of the split.
+ * Busy week: two workouts become one longer one. The user picks the day to
+ * free (e.g. a busy Sunday); its workout joins the next one. This week (two
+ * workouts still to do), or next week, planned ahead (week=next).
  */
 export async function mergeTwo(formData?: FormData) {
   const userId = await requireUserId();
   const now = new Date();
+  const asked = Number(formData?.get('drop'));
+
+  if (formData?.get('week') === 'next') {
+    const next = await loadNextWeek(userId);
+    if (next.mergePending || next.days.length < 2 || !next.days.includes(asked as never)) done('/week');
+    await upsertMerge({ user_id: userId, week_start: next.start, training_days: next.days.filter((d) => d !== asked), merge_pending: true, merge_drop: asked });
+    done('/week');
+  }
+
   const sunday = weekStart(now).getTime();
   const [plan, history] = await Promise.all([loadWeekPlan(userId), loadHistory(userId)]);
   if (!plan.mergeReady || plan.mergePending) done('/week');
@@ -72,21 +91,33 @@ export async function mergeTwo(formData?: FormData) {
   if (bal.owed < 2) done('/week');
   const ahead = plan.days.filter((d) => d > today && !doneDays.includes(d));
   const missed = plan.days.find((d) => d < today && !doneDays.includes(d));
-  // The day the user picked to free (e.g. a busy Sunday), else the last one ahead.
-  const asked = Number(formData?.get('drop'));
+  // The day the user picked to free, else the last one ahead.
   const pickable = plan.days.filter((d) => !doneDays.includes(d));
   const drop = pickable.includes(asked as never) ? asked : ahead.length > 0 ? ahead[ahead.length - 1] : missed;
   if (drop === undefined) done('/week');
-  await supabaseAdmin.from('schedule_overrides').upsert({
-    user_id: userId, week_start: isoDate(weekStart(now)), training_days: plan.days.filter((d) => d !== drop), merge_pending: true,
-  });
+  await upsertMerge({ user_id: userId, week_start: isoDate(weekStart(now)), training_days: plan.days.filter((d) => d !== drop), merge_pending: true, merge_drop: drop });
   done('/today');
 }
 
-/** Cancels a merge not used yet (the dropped day is added back by hand). */
-export async function cancelMerge() {
+/**
+ * Cancels a merge not used yet and puts the freed day back. Merges saved
+ * before the day was remembered get the regular schedule's missing days back.
+ */
+export async function cancelMerge(formData?: FormData) {
   const userId = await requireUserId();
-  await supabaseAdmin.from('schedule_overrides').update({ merge_pending: false }).eq('user_id', userId).eq('week_start', isoDate(weekStart(new Date())));
+  const nextWeek = formData?.get('week') === 'next';
+  const start = nextWeek ? (await loadNextWeek(userId)).start : isoDate(weekStart(new Date()));
+  const [{ data: row }, { data: schedule }] = await Promise.all([
+    supabaseAdmin.from('schedule_overrides').select('*').eq('user_id', userId).eq('week_start', start).maybeSingle(),
+    supabaseAdmin.from('user_schedules').select('training_days').eq('user_id', userId).maybeSingle(),
+  ]);
+  if (!row) done('/week');
+  const days = new Set((row!.training_days ?? []) as number[]);
+  if (typeof row!.merge_drop === 'number') days.add(row!.merge_drop);
+  else for (const d of (schedule?.training_days ?? []) as number[]) days.add(d);
+  const back = { training_days: [...days].sort((a, b) => a - b), merge_pending: false };
+  const r = await supabaseAdmin.from('schedule_overrides').update({ ...back, merge_drop: null }).eq('user_id', userId).eq('week_start', start);
+  if (r.error) await supabaseAdmin.from('schedule_overrides').update(back).eq('user_id', userId).eq('week_start', start);
   done('/week');
 }
 
