@@ -101,7 +101,7 @@ export default async function TodayPlanPage() {
         </div>
         {'day' in current && current.day && (
           <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-soft">
-            <span className="rounded-md bg-ember px-1.5 py-0.5 text-[11px] font-extrabold text-ink">{s.split.days[current.day]}</span>
+            <span className="rounded-md bg-ember px-1.5 py-0.5 text-[11px] font-extrabold text-ink">{s.split.days[current.day]}{'day2' in current && current.day2 ? ` + ${s.split.days[current.day2]}` : ''}</span>
             {s.split.dayNote}
             <Link href="/style" className="font-bold text-ember-2">{s.split.names[current.splitPref]}</Link>
           </p>

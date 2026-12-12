@@ -73,7 +73,12 @@ export type BodyGoalRules = {
   tabataLegBlocks: number;
 };
 
-export const MIN_REST = 30;
+/**
+ * Shortest rest the weight-loss rule may cut to. Rest under ~60 s costs a
+ * little muscle growth (Singer et al. 2024, Front Sports Act Living); 45 s
+ * keeps the session dense without going far below that.
+ */
+export const MIN_REST = 45;
 export const MAX_ACCESSORY_SETS = 5;
 
 /**

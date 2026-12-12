@@ -4,7 +4,7 @@ import { getI18n } from '@/lib/i18n/server';
 import { loadHistory, loadWeekPlan } from '@/lib/training/history';
 import { weekStart } from '@/lib/progress';
 import { hasBackToBack, moveDay, suggestWeek, weekBalance } from '@/lib/training/rules';
-import { moveToday, saveWeek, applyDays, waiveOne } from './actions';
+import { moveToday, saveWeek, applyDays, waiveOne, mergeTwo, cancelMerge } from './actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -26,6 +26,8 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const doneToday = doneDays.includes(today);
   const bal = weekBalance(plan.days.length, doneDays, today, doneToday);
   const names = (days: number[]) => days.map((d) => t.weekdays[d]).join(', ');
+  // Merging needs two workouts still to do this week and its migration.
+  const canMerge = plan.mergeReady && !plan.mergePending && bal.owed >= 2;
 
   // Moving today's workout: later days of this week that are not planned yet.
   const planned = plan.days as number[];
@@ -49,8 +51,25 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
       {bal.short && plan.days.length > 1 && (
         <section className="mx-[18px] mt-3 rounded-[20px] border border-ember-line bg-ember-bg p-4">
           <h2 className="text-sm font-extrabold">{wk.shortTitle(bal.owed, bal.daysLeft)}</h2>
-          <p className="mt-1 text-xs leading-normal text-ember-soft">{wk.shortBody}</p>
-          <form action={waiveOne}><button className="mt-3 h-11 w-full rounded-xl bg-ember text-sm font-black text-ink">{wk.waive}</button></form>
+          <p className="mt-1 text-xs leading-normal text-ember-soft">{canMerge ? wk.shortBodyMerge : wk.shortBody}</p>
+          {canMerge && <form action={mergeTwo}><button className="mt-3 h-11 w-full rounded-xl bg-ember text-sm font-black text-ink">{wk.merge}</button></form>}
+          <form action={waiveOne}><button className={canMerge ? 'mt-2 h-11 w-full rounded-xl border border-ember-line text-sm font-bold text-ember-soft' : 'mt-3 h-11 w-full rounded-xl bg-ember text-sm font-black text-ink'}>{wk.waive}</button></form>
+        </section>
+      )}
+
+      {plan.mergePending && (
+        <section className="mx-[18px] mt-3 rounded-[20px] border border-ember-line bg-ember-bg p-4">
+          <h2 className="text-sm font-extrabold">{wk.mergePendingTitle}</h2>
+          <p className="mt-1 text-xs leading-normal text-ember-soft">{wk.mergePendingBody}</p>
+          <form action={cancelMerge}><button className="mt-3 h-11 w-full rounded-xl border border-ember-line text-sm font-bold text-ember-soft">{wk.cancelMerge}</button></form>
+        </section>
+      )}
+
+      {canMerge && !bal.short && (
+        <section className={card}>
+          <h2 className="text-base font-extrabold">{wk.mergeTitle}</h2>
+          <p className="mt-1 text-xs leading-normal text-muted">{wk.mergeBody}</p>
+          <form action={mergeTwo}><button className="mt-3 h-11 w-full rounded-xl bg-paper text-sm font-extrabold text-ink">{wk.merge}</button></form>
         </section>
       )}
 

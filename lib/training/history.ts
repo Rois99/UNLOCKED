@@ -75,14 +75,28 @@ export function bestSets(history: HistoryWorkout[], excludeWorkoutId?: string): 
 }
 
 /** This week's training days: the week's override if there is one, else the schedule. */
-export const loadWeekPlan = cache(async (userId: string): Promise<{ days: Weekday[]; minutes: number }> => {
+export type WeekPlan = {
+  days: Weekday[]; minutes: number;
+  /** The next regular workout covers two days (merged). */
+  mergePending: boolean;
+  /** Merged workouts done this week: each counts twice in the split. */
+  mergedDone: number;
+  /** The merge columns exist (their migration ran). */
+  mergeReady: boolean;
+};
+export const loadWeekPlan = cache(async (userId: string): Promise<WeekPlan> => {
   const sunday = isoDate(weekStart(new Date()));
   const [{ data: schedule }, { data: override }] = await Promise.all([
     supabaseAdmin.from('user_schedules').select('training_days, session_minutes').eq('user_id', userId).maybeSingle(),
-    supabaseAdmin.from('schedule_overrides').select('training_days').eq('user_id', userId).eq('week_start', sunday).maybeSingle(),
+    supabaseAdmin.from('schedule_overrides').select('*').eq('user_id', userId).eq('week_start', sunday).maybeSingle(),
   ]);
   const days = ((override?.training_days ?? schedule?.training_days ?? []) as Weekday[]).slice().sort((a, b) => a - b);
-  return { days, minutes: (schedule?.session_minutes as number | undefined) ?? 45 };
+  // The merge columns: probed apart, so the plan works before their migration.
+  const { error: noMerge } = await supabaseAdmin.from('schedule_overrides').select('merge_pending').limit(1);
+  return {
+    days, minutes: (schedule?.session_minutes as number | undefined) ?? 45,
+    mergePending: Boolean(override?.merge_pending), mergedDone: Number(override?.merged_done ?? 0), mergeReady: !noMerge,
+  };
 });
 
 /**

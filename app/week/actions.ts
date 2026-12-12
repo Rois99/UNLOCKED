@@ -56,6 +56,38 @@ export async function applyDays(days: number[]) {
 }
 
 /**
+ * Busy week: two of the remaining workouts become one longer one. The week
+ * loses a day (the last planned one still ahead, else a missed one) and the
+ * next regular workout covers two days of the split.
+ */
+export async function mergeTwo() {
+  const userId = await requireUserId();
+  const now = new Date();
+  const sunday = weekStart(now).getTime();
+  const [plan, history] = await Promise.all([loadWeekPlan(userId), loadHistory(userId)]);
+  if (!plan.mergeReady || plan.mergePending) done('/week');
+  const doneDays = [...new Set(history.filter((w) => Date.parse(w.finishedAt) >= sunday).map((w) => new Date(w.finishedAt).getDay()))];
+  const today = now.getDay();
+  const bal = weekBalance(plan.days.length, doneDays, today, doneDays.includes(today));
+  if (bal.owed < 2) done('/week');
+  const ahead = plan.days.filter((d) => d > today && !doneDays.includes(d));
+  const missed = plan.days.find((d) => d < today && !doneDays.includes(d));
+  const drop = ahead.length > 0 ? ahead[ahead.length - 1] : missed;
+  if (drop === undefined) done('/week');
+  await supabaseAdmin.from('schedule_overrides').upsert({
+    user_id: userId, week_start: isoDate(weekStart(now)), training_days: plan.days.filter((d) => d !== drop), merge_pending: true,
+  });
+  done('/today');
+}
+
+/** Cancels a merge not used yet (the dropped day is added back by hand). */
+export async function cancelMerge() {
+  const userId = await requireUserId();
+  await supabaseAdmin.from('schedule_overrides').update({ merge_pending: false }).eq('user_id', userId).eq('week_start', isoDate(weekStart(new Date())));
+  done('/week');
+}
+
+/**
  * Fewer days left than workouts: lets one workout go this week without
  * breaking the streak (the week's plan shrinks by one).
  */

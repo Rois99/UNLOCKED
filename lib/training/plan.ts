@@ -320,6 +320,8 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     for (const g of trained) doneThisWeek.set(g, (doneThisWeek.get(g) ?? 0) + 1);
   }
   const planned = week.days.length;
+  // Merged workouts stand for two of the week's days.
+  const daysInWeek = planned + week.mergedDone + (week.mergePending ? 1 : 0);
   const todayKeys = new Set(goalsForToday(
     active.map((g) => ({ key: g.goal_id, priority: g.priority })), planned, doneThisWeek, planned - workoutsThisWeek,
   ));
@@ -339,7 +341,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   });
   // Weekly split: today's day type decides which goals are the focus (more
   // sets, the accessories), which are short practice, and which wait.
-  const split = resolveSplit(prefs.split, planned || 3);
+  const split = resolveSplit(prefs.split, daysInWeek || 3);
   const patternOfGoal = new Map<string, Pattern>();
   for (const s of content.stages) {
     if (s.stage !== 1 || patternOfGoal.has(s.goal_id)) continue;
@@ -347,8 +349,17 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   }
   const goalPattern = (id: string): Pattern => patternOfGoal.get(id) ?? 'core';
   const cycle = cycleFor(split, active.map((g) => ({ pattern: goalPattern(g.goal_id), priority: g.priority })));
-  const day: DayType = dayFor(cycle, workoutsThisWeek);
-  const roleOf = (goalId: string): DayRole => goalRole(split, day, goalPattern(goalId));
+  const slot = workoutsThisWeek + week.mergedDone;
+  const day: DayType = dayFor(cycle, slot);
+  // A merged workout takes this day and the next one in the cycle.
+  const merged = week.mergePending && !opts.short;
+  const day2: DayType | null = merged ? dayFor(cycle, slot + 1) : null;
+  const todayPatterns = [...new Set([...dayPatterns(day), ...(day2 ? dayPatterns(day2) : [])])];
+  const roleOf = (goalId: string): DayRole => {
+    const p = goalPattern(goalId);
+    if (todayPatterns.includes(p)) return 'focus';
+    return goalRole(split, day, p) === 'practice' ? 'practice' : 'off';
+  };
   let picks = allPicks.filter((p) => !p.resting && (roleOf(p.goal.goal_id) === 'focus'
     || (roleOf(p.goal.goal_id) === 'practice' && todayKeys.has(p.goal.goal_id))));
   // A split day with nothing of the user's (e.g. legs day, no leg goal) is
@@ -366,12 +377,15 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   // other goals are trained with weights instead (their accessories stay open).
   // Accessories come from today's focus goals; on a day whose pattern has no
   // goal of the user's, from the framework goals of that pattern.
+  const guessStage = Math.min(3, Math.max(1, ...active.map((g) => g.current_stage)));
   const focusGoals: { goalId: string; stage: number; priority: number }[] = allPicks.filter((p) => !p.resting && roleOf(p.goal.goal_id) === 'focus')
     .map((p) => ({ goalId: p.goal.goal_id, stage: p.goal.current_stage, priority: p.goal.priority }));
-  for (const pat of dayPatterns(day)) {
+  for (const pat of todayPatterns) {
     if (focusGoals.some((g) => goalPattern(g.goalId) === pat)) continue;
     for (const id of patternOfGoal.keys()) {
-      if (goalPattern(id) === pat && !active.some((g) => g.goal_id === id)) focusGoals.push({ goalId: id, stage: 1, priority: 9 });
+      // No level known for a goal the user does not have: assume the user's
+      // general level (their highest stage, at most 3) rather than beginner work.
+      if (goalPattern(id) === pat && !active.some((g) => g.goal_id === id)) focusGoals.push({ goalId: id, stage: guessStage, priority: 9 });
     }
   }
   const accGoals = focusGoals.length > 0 ? focusGoals : picks.map((p) => ({ goalId: p.goal.goal_id, stage: p.goal.current_stage, priority: p.goal.priority }));
@@ -410,7 +424,8 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
       baseline,
       stage: pick.stage, isTop,
     });
-    const roleSets = setsForRole(pick.stage.sets, roleOf(pick.goal.goal_id) === 'practice' ? 'practice' : 'focus');
+    // Merged: one set less per focus exercise, so two days fit in ~1.5 sessions.
+    const roleSets = Math.max(2, setsForRole(pick.stage.sets, roleOf(pick.goal.goal_id) === 'practice' ? 'practice' : 'focus') - (merged ? 1 : 0));
     let sets = plannedSets(roleSets, last?.hardInARow ?? 0);
     if (sets < roleSets) notes.push(texts.fewerSets(exName(pick.exercise)));
     if (longBreak) sets = shortSets(sets);
@@ -451,7 +466,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   });
   if (gymWanted && !gymFound && st) notes.push(st.gymNoEquipment);
   // The gym variant fits one more accessory: that is where the weights are.
-  const budget = accessoryBudget(week.minutes) + extraAccessorySlots(split, rows.length) + (style === 'gym' && gymFound ? 1 + droppedMains : 0);
+  const budget = accessoryBudget(week.minutes) + extraAccessorySlots(split, rows.length) + (merged ? 2 : 0) + (style === 'gym' && gymFound ? 1 + droppedMains : 0);
   const accOrder = [...accGoals].sort((a, b) => a.priority - b.priority).map((g) => g.goalId);
   const picked = pickAccessories(accOrder, options, budget, setsByMuscle);
   // Options come out sorted (least recently done first), so the swap takes the best of the other kind.
@@ -530,7 +545,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   const explanation = notes.length > 0 ? notes.join(' ') : (history.length > 0 ? texts.keep : texts.first);
   return {
     rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen,
-    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak, ...meta, split, day, cycle,
+    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak, ...meta, split, day, day2, cycle, merged,
   };
 }
 
@@ -616,6 +631,12 @@ export async function createWorkout(
     .select('id')
     .single();
   if (error || !workout) throw new Error(error?.message ?? 'Could not create workout');
+  // The merge is used up by this workout.
+  if ('merged' in plan && plan.merged) {
+    const sunday = isoDate(weekStart(new Date()));
+    const { data: o } = await supabaseAdmin.from('schedule_overrides').select('*').eq('user_id', userId).eq('week_start', sunday).maybeSingle();
+    await supabaseAdmin.from('schedule_overrides').update({ merge_pending: false, merged_done: Number(o?.merged_done ?? 0) + 1 }).eq('user_id', userId).eq('week_start', sunday);
+  }
 
   // Exercises in parallel: one round trip instead of one per exercise.
   await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, { ...r.stage, sets: r.sets }, r.planned, undefined, r.role, r.weight ?? null)));

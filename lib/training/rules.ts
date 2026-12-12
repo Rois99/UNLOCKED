@@ -98,7 +98,11 @@ export function accessoryBudget(minutes: number | null | undefined): number {
   return ACCESSORIES_BY_MINUTES[minutes ?? 45] ?? 2;
 }
 
-/** Most sets one primary muscle gets in a session (framework "כללי עומס"). */
+/**
+ * Most sets one primary muscle gets in a session (framework "כללי עומס").
+ * Matches the research: past ~11 sets per muscle per session more sets add
+ * little growth (Remmert, Pelland et al. 2025, per-session volume meta-regression).
+ */
 export const MAX_SETS_PER_MUSCLE = 10;
 
 export type AccessoryOption = {
