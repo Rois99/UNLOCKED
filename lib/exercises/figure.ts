@@ -171,9 +171,20 @@ export const ease = (t: number) => 0.5 - Math.cos(Math.PI * Math.min(1, Math.max
 const f = (n: number) => Math.round(n * 10) / 10;
 export const pathOf = (...pts: Pt[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${f(p[0])} ${f(p[1])}`).join(' ');
 
+/** A weight drawn at a hand: a dumbbell, a barbell plate (side view) or a kettlebell. */
+export function heldPath(hand: Pt, kind: 'db' | 'bb' | 'kb' | undefined): string {
+  if (!kind) return '';
+  const [x, y] = hand;
+  if (kind === 'db') return `M${f(x - 10)} ${f(y)} H${f(x + 10)} M${f(x - 10)} ${f(y - 7)} V${f(y + 7)} M${f(x + 10)} ${f(y - 7)} V${f(y + 7)}`;
+  if (kind === 'bb') return `M${f(x - 17)} ${f(y)} a17 17 0 1 0 34 0 a17 17 0 1 0 -34 0`;
+  return `M${f(x - 5)} ${f(y + 2)} Q${f(x)} ${f(y - 6)} ${f(x + 5)} ${f(y + 2)} M${f(x - 9)} ${f(y + 13)} a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0`;
+}
+
 /** The SVG path data of each drawn part. */
-export function parts(s: Solved) {
+export function parts(s: Solved, held?: { kind: 'db' | 'bb' | 'kb'; hands?: 'both' | 'near' }) {
   return {
+    heldN:  heldPath(s.handN, held?.kind),
+    heldF:  held?.hands === 'near' ? '' : heldPath(s.handF, held?.kind),
     legF:   pathOf(s.hipF, s.kneeF, s.ankleF, s.toeF),
     armF:   pathOf(s.shF, s.elbowF, s.handF),
     torso:  pathOf(s.hipN[0] === s.hipF[0] && s.hipN[1] === s.hipF[1] ? s.hipN : mid(s.hipN, s.hipF), mid(s.shN, s.shF)),

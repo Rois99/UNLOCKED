@@ -29,6 +29,7 @@ function subscribe(fn: Sub) {
 
 const NEAR = '#F4F2EF', FAR = '#5A5B61', FRONT_FAR = '#D9D6D0', EMBER = '#FF6B1A', PROP = '#3A3B40';
 const W = 10;
+const WEIGHT = '#B9B6B0', WEIGHT_FAR = '#4A4B50';
 
 const GLOW_PARTS: Record<Glow, { n: keyof ReturnType<typeof parts>; f?: keyof ReturnType<typeof parts> }[]> = {
   uarm:  [{ n: 'uarmN', f: 'uarmF' }],
@@ -70,7 +71,7 @@ function ExerciseDemo({ demo, label, cues, playing = true, speed = 1, size = 'md
 
   const first = useMemo(() => {
     const pose = still && still !== 'auto' ? still : stillPose(demo);
-    return parts(solve(pose, demo.view, face, demo.hints));
+    return parts(solve(pose, demo.view, face, demo.hints), demo.held);
   }, [demo, still]);
 
   useEffect(() => {
@@ -105,7 +106,7 @@ function ExerciseDemo({ demo, label, cues, playing = true, speed = 1, size = 'md
     if (!moving) { clock.current.last = 0; setGlow(true); return; }
     setGlow(clock.current.on);
     const draw = (s: Solved) => {
-      const p = parts(s);
+      const p = parts(s, demo.held);
       for (const [k, el] of Object.entries(ids.current)) {
         if (!el) continue;
         const key = k.split(':')[0] as keyof typeof p;
@@ -169,6 +170,7 @@ function ExerciseDemo({ demo, label, cues, playing = true, speed = 1, size = 'md
           <path d="M20 287 H280" stroke="#232428" strokeWidth="3" strokeLinecap="round" />
           {limb('legF', isFront ? FRONT_FAR : FAR)}
           {limb('armF', isFront ? FRONT_FAR : FAR)}
+          {demo.held && <path ref={reg('heldF:w')} d={first.heldF} fill={demo.held.kind === 'db' ? 'none' : WEIGHT_FAR} stroke={WEIGHT_FAR} strokeWidth={demo.held.kind === 'db' ? 6 : 3} strokeLinecap="round" />}
           <g ref={(el) => { glowRefs.current[0] = el; }} style={{ transition: 'opacity .25s' }}>{glowLayer(true)}</g>
           {isFront && limb('hips', NEAR, 12)}
           {limb('torso', NEAR, isFront ? 14 : W)}
@@ -176,6 +178,7 @@ function ExerciseDemo({ demo, label, cues, playing = true, speed = 1, size = 'md
           {limb('legN', NEAR)}
           {limb('armN', NEAR)}
           <g ref={(el) => { glowRefs.current[1] = el; }} style={{ transition: 'opacity .25s' }}>{glowLayer(false)}</g>
+          {demo.held && <path ref={reg('heldN:w')} d={first.heldN} fill={demo.held.kind === 'db' ? 'none' : WEIGHT} stroke={WEIGHT} strokeWidth={demo.held.kind === 'db' ? 7 : 3} strokeLinecap="round" />}
           <circle ref={headRef} cx={first.head.cx} cy={first.head.cy} r={13} fill={NEAR} />
         </g>
       </svg>
@@ -214,6 +217,8 @@ function PropShape({ p }: { p: Prop }) {
       );
     case 'wall':
       return <path d={`M${p.x} 20 V286`} stroke="#2A2B30" strokeWidth="8" />;
+    case 'incline':
+      return <path d={`M${p.x1} ${p.y1} L${p.x2} ${p.y2}`} stroke={PROP} strokeWidth="9" strokeLinecap="round" />;
     case 'rings':
       return <g><path d={`M${p.x} 4 V${p.y - 9}`} stroke="#26272B" strokeWidth="3" /><circle cx={p.x} cy={p.y} r="8" fill="none" stroke={PROP} strokeWidth="4" /></g>;
   }
