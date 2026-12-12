@@ -690,14 +690,15 @@ const tricepsExtension: Demo = {
 const frontStand = (shY = 0, tl = 1): Pose => ({ hip: [150, FLOOR - 94], torso: 0, tl, armN: to(176, 196 + shY), armF: to(124, 196 + shY), legN: to(162, FLOOR), legF: to(138, FLOOR) });
 const lateralRaise: Demo = {
   view: 'front', props: [],
-  poses: [frontStand(), { ...frontStand(), armN: to(244, 122), armF: to(56, 122) }],
-  phases: liftReps(1, 2, 'hold'), glow: ['uarm'], hints: { elbow: [0.2, 1] }, held: DB, tempo: [1, 1, 2],
+  // Angles, not hand targets: the arm keeps its length (only a slight bend) all the way up.
+  poses: [{ ...frontStand(), armN: fk(10, 14), armF: fk(-10, -14) }, { ...frontStand(), armN: fk(84, 94), armF: fk(-84, -94) }],
+  phases: liftReps(1, 2, 'hold'), glow: ['uarm'], held: DB, tempo: [1, 1, 2],
 };
 const flyBent: Pose = { ...frontStand(28, 0.5), hip: [150, FLOOR - 98], legN: to(166, FLOOR), legF: to(134, FLOOR), armN: to(160, 236), armF: to(140, 236) };
 const reverseFly: Demo = {
   view: 'front', props: [],
-  poses: [flyBent, { ...flyBent, armN: to(232, 158), armF: to(68, 158) }],
-  phases: liftReps(1, 2), glow: ['uarm', 'chest'], hints: { elbow: [0.2, 1], knee: [1, -0.3] }, held: DB, tempo: [1, 1, 2],
+  poses: [{ ...flyBent, armN: fk(6, 10), armF: fk(-6, -10) }, { ...flyBent, armN: fk(80, 90), armF: fk(-80, -90) }],
+  phases: liftReps(1, 2), glow: ['uarm', 'chest'], hints: { knee: [1, -0.3] }, held: DB, tempo: [1, 1, 2],
 };
 
 // Rows: hinged over, the hand comes up to the hip.
