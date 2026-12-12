@@ -7,7 +7,7 @@ import type { BodyArea, EndReason, ExerciseRole, ExerciseStatus, MeasureType, Sw
 import { dictionaries, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
 import { clock, nowMs } from '@/lib/time';
 import { sounds, unlockAudio } from '@/lib/sound';
-import { finishWorkout, logSet, reportPain, skipExercise, swapExercise } from '../actions';
+import { cancelWorkout, finishWorkout, logSet, reportPain, skipExercise, swapExercise } from '../actions';
 import type { AvatarLook } from '@/lib/avatar';
 import { demoFor } from '@/lib/exercises/demos';
 import type { ExerciseGuide } from '@/lib/exercises/library';
@@ -102,6 +102,10 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   const index   = current ? visible.indexOf(current) : visible.length - 1;
   const nextSet = current?.sets.find((s) => s.actual === null) ?? null;
   const left    = visible.filter((e) => e.status === 'pending').length;
+  // Ending now keeps the workout only from half the planned sets (the server applies the same rule).
+  const setsDone = merged.reduce((n, e) => n + e.sets.filter((x) => x.actual !== null).length, 0);
+  const setsPlanned = merged.reduce((n, e) => n + (e.status === 'skipped' || e.status === 'swapped' ? e.sets.filter((x) => x.actual !== null).length : e.sets.length), 0);
+  const keepsIfEnded = left === 0 || setsDone * 2 >= setsPlanned;
   const after   = current ? visible.slice(index + 1).find((e) => e.status === 'pending') ?? null : null;
 
   // The briefing opens a workout nobody has logged a set in yet, once.
@@ -251,7 +255,8 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
           }, () => setSheet(null))} />
       )}
       {sheet === 'leave' && (
-        <LeaveSheet t={t} r={r} left={left} pending={pending} onClose={() => setSheet(null)}
+        <LeaveSheet t={t} r={r} left={left} keeps={keepsIfEnded} done={setsDone} planned={setsPlanned} pending={pending} onClose={() => setSheet(null)}
+          onCancel={() => run(() => cancelWorkout(workoutId))}
           onFinish={(reason) => run(() => finishWorkout(workoutId, reason))} />
       )}
     </>
@@ -549,15 +554,15 @@ function PainSheet({ t, areas, pending, onClose, onReport }: {
   );
 }
 
-function LeaveSheet({ t, r, left, pending, onClose, onFinish }: {
-  t: Dictionary['workout']; r: Dictionary['runner']; left: number; pending: boolean; onClose: () => void;
-  onFinish: (reason?: EndReason) => void;
+function LeaveSheet({ t, r, left, keeps, done, planned, pending, onClose, onFinish, onCancel }: {
+  t: Dictionary['workout']; r: Dictionary['runner']; left: number; keeps: boolean; done: number; planned: number; pending: boolean; onClose: () => void;
+  onFinish: (reason?: EndReason) => void; onCancel: () => void;
 }) {
   const [reason, setReason] = useState<EndReason | undefined>(undefined);
   return (
     <Sheet title={r.leaveTitle} onClose={onClose}>
-      <p className="text-sm leading-normal text-soft">{r.leaveBody}</p>
-      {left > 0 && (
+      <p className="text-sm leading-normal text-soft">{keeps ? r.leaveBody : r.leaveBodyLost(done, planned)}</p>
+      {left > 0 && keeps && (
         <>
           <p className="text-xs text-muted">{t.remaining(left)} · {t.notHard}</p>
           <div className="flex flex-wrap gap-2">
@@ -569,8 +574,13 @@ function LeaveSheet({ t, r, left, pending, onClose, onFinish }: {
       )}
       <div className="grid grid-cols-2 gap-2">
         <Link href="/today" className={`${ghostBtn} flex items-center justify-center`}>{r.keepOpen}</Link>
-        <button type="button" disabled={pending} onClick={() => onFinish(reason)} className={primaryBtn}>{r.endNow}</button>
+        {keeps
+          ? <button type="button" disabled={pending} onClick={() => onFinish(reason)} className={primaryBtn}>{r.endNow}</button>
+          : <button type="button" disabled={pending} onClick={onCancel} className={primaryBtn}>{r.cancelWorkout}</button>}
       </div>
+      {keeps && done < planned && (
+        <button type="button" disabled={pending} onClick={onCancel} className="w-full py-2 text-[13px] font-bold text-muted underline-offset-2 hover:underline">{r.cancelWorkout}</button>
+      )}
     </Sheet>
   );
 }

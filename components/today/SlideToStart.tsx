@@ -7,9 +7,11 @@ const KNOB = 56;
 const PAD = 4;
 
 /**
- * Slide the knob across to open today's workout. Dragging toward the
- * reading direction's end opens it past 82% of the way; letting go earlier
- * springs back. Enter, Space or an arrow key opens it from the keyboard.
+ * Slide the knob across to open today's workout. Only a drag that starts on
+ * the knob moves it, and it moves by how far the finger went (a tap on the
+ * track does nothing: Roi tapped the far end and a workout started). Past 82%
+ * of the way it opens; letting go earlier springs back. Enter, Space or an
+ * arrow key opens it from the keyboard.
  */
 export default function SlideToStart({ action, label, opened, aria, hidden }: {
   action: (form: FormData) => void | Promise<void>;
@@ -21,6 +23,8 @@ export default function SlideToStart({ action, label, opened, aria, hidden }: {
   const form = useRef<HTMLFormElement>(null);
   const [x, setX] = useState(0);
   const [drag, setDrag] = useState(false);
+  // Where the finger grabbed the knob (track position minus the knob's position).
+  const grab = useRef(0);
   const [open, setOpen] = useState(false);
   const [width, setWidth] = useState(322);
   useEffect(() => {
@@ -33,12 +37,12 @@ export default function SlideToStart({ action, label, opened, aria, hidden }: {
 
   const MAX = width - KNOB - PAD * 2 - 3;
   const max = () => MAX;
-  const at = (clientX: number) => {
+  const fromStart = (clientX: number) => {
     const r = track.current!.getBoundingClientRect();
     const rtl = getComputedStyle(track.current!).direction === 'rtl';
-    const fromStart = rtl ? r.right - clientX : clientX - r.left;
-    return Math.max(0, Math.min(max(), fromStart - KNOB / 2 - PAD));
+    return rtl ? r.right - clientX : clientX - r.left;
   };
+  const clamp = (v: number) => Math.max(0, Math.min(max(), v));
   const unlock = () => {
     if (open) return;
     setOpen(true); setDrag(false); setX(max());
@@ -55,8 +59,16 @@ export default function SlideToStart({ action, label, opened, aria, hidden }: {
       <div
         ref={track} role="slider" aria-label={aria} aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={Math.round((pos / max()) * 100) || 0} tabIndex={0}
-        onPointerDown={(e) => { if (open) return; try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} setDrag(true); setX(at(e.clientX)); }}
-        onPointerMove={(e) => { if (drag) setX(at(e.clientX)); }}
+        onPointerDown={(e) => {
+          if (open) return;
+          const f = fromStart(e.clientX);
+          // Only on the knob (with a little slack for a thumb).
+          if (f < x + PAD - 8 || f > x + PAD + KNOB + 8) return;
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+          grab.current = f - x;
+          setDrag(true);
+        }}
+        onPointerMove={(e) => { if (drag) setX(clamp(fromStart(e.clientX) - grab.current)); }}
         onPointerUp={() => { if (!drag) return; if (x > max() * 0.82) unlock(); else { setDrag(false); setX(0); } }}
         onPointerCancel={() => { setDrag(false); setX(0); }}
         onKeyDown={(e) => { if (['Enter', ' ', 'ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); unlock(); } }}

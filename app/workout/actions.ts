@@ -194,7 +194,39 @@ export async function reportPain(workoutId: string, area: BodyArea) {
   revalidatePath('/workout');
 }
 
-/** Ends the workout: completed when nothing is pending, otherwise partial. */
+/** Sets logged and planned in a workout (skipped and swapped-out exercises left out of the plan). */
+async function setCounts(workoutId: string): Promise<{ done: number; planned: number }> {
+  const { data } = await supabaseAdmin
+    .from('workout_exercises').select('status, workout_sets(actual_value)').eq('workout_id', workoutId);
+  let done = 0, planned = 0;
+  for (const e of data ?? []) {
+    const sets = (e.workout_sets ?? []) as { actual_value: number | null }[];
+    const logged = sets.filter((x) => x.actual_value !== null).length;
+    done += logged;
+    planned += e.status === 'skipped' || e.status === 'swapped' ? logged : sets.length;
+  }
+  return { done, planned };
+}
+
+/**
+ * Throws the workout away as if it never started (Roi: a workout stopped
+ * before half of it is not kept at all). The sets go with it (cascade).
+ */
+export async function cancelWorkout(workoutId: string) {
+  const user = await requireUser();
+  await ownWorkout(user.id, workoutId);
+  await supabaseAdmin.from('workouts').delete().eq('id', workoutId).eq('user_id', user.id).eq('status', 'in_progress');
+  revalidatePath('/today');
+  revalidatePath('/week');
+  redirect('/today');
+}
+
+/**
+ * Ends the workout: completed when nothing is pending. Stopped early: kept as
+ * partial (only the logged sets count, so the week shows what was missed and
+ * an extra workout can make it up) from half the planned sets, thrown away
+ * under half.
+ */
 export async function finishWorkout(workoutId: string, endReason?: EndReason) {
   const user = await requireUser();
   await ownWorkout(user.id, workoutId);
@@ -203,6 +235,10 @@ export async function finishWorkout(workoutId: string, endReason?: EndReason) {
   const { data: pending } = await supabaseAdmin
     .from('workout_exercises').select('id').eq('workout_id', workoutId).eq('status', 'pending');
   const status = (pending ?? []).length === 0 ? 'completed' : 'partial';
+  if (status === 'partial') {
+    const { done, planned } = await setCounts(workoutId);
+    if (done * 2 < planned) return cancelWorkout(workoutId);
+  }
 
   await supabaseAdmin.from('workouts').update({
     status, finished_at: new Date().toISOString(), end_reason: endReason ?? null,

@@ -70,6 +70,8 @@ export const screensEn = {
     leaveBody:   'Everything you logged is saved. You can come back and continue, or end it now.',
     keepOpen:    'Come back later',
     endNow:      'End workout now',
+    cancelWorkout: 'Cancel the workout',
+    leaveBodyLost: (done: number, planned: number) => `You did ${done} of ${planned} sets, under half. Ending now cancels the workout: nothing is saved and it does not count for the week. You can also come back and continue.`,
   },
 
   done: {
@@ -328,6 +330,8 @@ export const screensHe: ScreensDictionary = {
     leaveBody:   'כל מה ששמרת נשמר. אפשר לחזור ולהמשיך, או לסיים עכשיו.',
     keepOpen:    'אחזור אחר כך',
     endNow:      'סיים את האימון עכשיו',
+    cancelWorkout: 'ביטול האימון',
+    leaveBodyLost: (done, planned) => `עשית ${done} מתוך ${planned} סטים, פחות מחצי. סיום עכשיו מבטל את האימון: שום דבר לא נשמר והוא לא נספר לשבוע. אפשר גם לחזור ולהמשיך.`,
   },
 
   done: {

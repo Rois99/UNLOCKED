@@ -22,7 +22,7 @@ import { daysUntil, loadAttempts } from '@/lib/training/attempts';
 import { duoWeek, loadPartnership, unseenNudge } from '@/lib/social/partner';
 import { dayPart } from '@/lib/time';
 import type { Weekday } from '@/types';
-import { startWorkout } from '@/app/workout/actions';
+import { cancelWorkout, startWorkout } from '@/app/workout/actions';
 import { loadPlaces, todaysLocation } from '@/lib/training/location';
 import { pickPlace } from './actions';
 import ExerciseDemo from '@/components/exercise/ExerciseDemo';
@@ -282,6 +282,11 @@ export default async function TodayPage() {
                 hidden={openWorkout ? undefined : { variant: preview.variant }} />
             )}
           </div>
+          {openWorkout && (
+            <form action={cancelWorkout.bind(null, openWorkout.id)} className="relative mt-2 flex justify-center">
+              <button type="submit" className="h-10 rounded-xl px-3 text-[13px] font-bold text-muted hover:bg-raised hover:text-soft">{t.runner.cancelWorkout}</button>
+            </form>
+          )}
           {!openWorkout && (preview.rows.length > 1 || isTrainingDay) && (
             <div className="relative mt-2 flex items-center justify-center gap-1 text-[13px] font-bold text-muted">
               {preview.rows.length > 1 && (
