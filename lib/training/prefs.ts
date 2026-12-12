@@ -45,6 +45,15 @@ export const loadTabataWeek = cache(async (userId: string): Promise<{ count: num
   return { count: data.length, ids: data.map((w) => w.id as string) };
 });
 
+/** Extra workouts (add-ons after the day's workout) this week, by id: they do not use a training day. */
+export const loadExtraWeek = cache(async (userId: string): Promise<string[]> => {
+  const since = weekStart(new Date()).toISOString();
+  const { data, error } = await supabaseAdmin
+    .from('workouts').select('id').eq('user_id', userId).like('style', 'extra:%')
+    .in('status', ['completed', 'partial']).gte('finished_at', since);
+  return error || !data ? [] : data.map((w) => w.id as string);
+});
+
 export const VARIANT_COOKIE = 'variant';
 
 /** The variant the user picked for today, if any. */

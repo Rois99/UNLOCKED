@@ -234,11 +234,9 @@ export default async function TodayPage() {
               </span>
             )}
           </div>
-          <form action={startWorkout}>
-            <button type="submit" className="press mt-3.5 flex h-[50px] w-full items-center justify-center rounded-2xl border-[1.5px] border-[#3A3B40] text-[15px] font-extrabold text-paper hover:border-line-3">
-              {tc.extra}
-            </button>
-          </form>
+          <Link href="/today/extra" className="press mt-3.5 flex h-[50px] w-full items-center justify-center rounded-2xl border-[1.5px] border-[#3A3B40] text-[15px] font-extrabold text-paper hover:border-line-3">
+            {tc.extra}
+          </Link>
           <Link href="/today/plan" className="mt-1.5 flex h-10 items-center justify-center text-[13px] font-bold text-muted hover:text-soft">
             {t.styles.preview.open}
           </Link>

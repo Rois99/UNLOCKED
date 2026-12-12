@@ -21,7 +21,7 @@ import {
   TABATA, adjustRest, adjustSets, balanceMixed, isLegs, nextLoad, pickExtras, planTabata, rulesFor, styleFilter, tabataBlocks, tabataOpen,
   type BodyGoal, type Style, type Variant,
 } from '@/lib/training/styles';
-import { loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
+import { loadExtraWeek, loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
 import { bodyWeight, estimateStrength, estimateWeight, ownedFor, snapDown, stepWeight, type Strength } from '@/lib/training/loads';
 import { bestSets } from '@/lib/training/history';
 import { cycleFor, dayFor, dayPatterns, extraAccessorySlots, goalRole, patternOf, resolveSplit, setsForRole, type DayRole, type DayType, type Pattern } from '@/lib/training/split';
@@ -105,7 +105,7 @@ export function openAccessories(
   });
 }
 
-type LastPerformance = {
+export type LastPerformance = {
   values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null;
   /** Heaviest weight logged in that session (kg), or null. */
   weight: number | null;
@@ -240,7 +240,7 @@ export type PlanOptions = {
  *  4. After a long break everything starts at the bottom of the stage range.
  */
 export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {}) {
-  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek, { data: profile }] = await Promise.all([
+  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek, { data: profile }, extraIds] = await Promise.all([
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null).order('priority'),
     loadContent(),
     loadFitContext(userId, opts.locationId),
@@ -250,6 +250,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     loadPrefs(userId),
     loadTabataWeek(userId),
     supabaseAdmin.from('profiles').select('weight_kg, height_m').eq('id', userId).maybeSingle(),
+    loadExtraWeek(userId),
   ]);
   const active = (goals ?? []) as UserGoal[];
   const now = new Date();
@@ -313,7 +314,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   for (const w of history) {
     if (Date.parse(w.finishedAt) < since) continue;
     // The week's Tabata is added on top of the plan: it does not use up a training day.
-    if (tabataWeek.ids.includes(w.id)) continue;
+    if (tabataWeek.ids.includes(w.id) || extraIds.includes(w.id)) continue;
     workoutsThisWeek++;
     const trained = new Set(w.exercises.map((e) => content.exById.get(e.exerciseId)?.goal_id).filter(Boolean) as string[]);
     for (const g of trained) doneThisWeek.set(g, (doneThisWeek.get(g) ?? 0) + 1);
@@ -534,21 +535,21 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
 }
 
 /** A Tabata block as a stage: 8 rounds of 20 s, 10 s rest. */
-function tabataStage(exerciseId: string): ProgressionStage {
+export function tabataStage(exerciseId: string): ProgressionStage {
   return {
     goal_id: '', stage: 0, exercise_id: exerciseId, sets: TABATA.rounds, target_min: TABATA.work, target_max: TABATA.work,
     rest_seconds: TABATA.rest, advance_rule: null, regress_rule: null, notes: null,
   };
 }
 
-type LoadCtx = { v2: boolean; strength: Strength; inventory: Inventory };
+export type LoadCtx = { v2: boolean; strength: Strength; inventory: Inventory };
 
 /**
  * Planned weight and reps of a loaded exercise; nothing for bodyweight ones.
  * First time: estimated from the user's bodyweight strength (lib/training/loads).
  * After that: double progression (styles.nextLoad). Always on a weight the user owns.
  */
-function loadFor(ex: Exercise, last: LastPerformance | null, range: { target_min: number; target_max: number }, c: LoadCtx) {
+export function loadFor(ex: Exercise, last: LastPerformance | null, range: { target_min: number; target_max: number }, c: LoadCtx) {
   if (!c.v2 || !ex.loaded) return {};
   const step = ex.weight_step ?? 2.5;
   const owned = ownedFor(ex.equipment, c.inventory);
