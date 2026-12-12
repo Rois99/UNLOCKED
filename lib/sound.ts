@@ -81,7 +81,10 @@ export function unlockAudio(): AudioContext | null {
     out.connect(comp).connect(ctx.destination);
   }
   if ((ctx.state as string) !== 'running') {
+    const mine = ctx;
     void ctx.resume().catch(() => {});
+    // Still not running a moment later (a stuck iOS context): start over on the next tap.
+    setTimeout(() => { if (ctx === mine && (mine.state as string) !== 'running') dropContext(); }, 400);
     // The silent buffer that iOS wants to see started inside the tap.
     try {
       const b = ctx.createBuffer(1, 1, 22050);
@@ -102,6 +105,13 @@ export async function testSound(): Promise<string> {
   return `${c.state} · ${c.sampleRate} · ${session}`;
 }
 
+/** Forget the current context (closed), so the next tap creates a new one. */
+function dropContext() {
+  const old = ctx;
+  ctx = null; out = null; noiseBuf = null;
+  if (old) void old.close().catch(() => {});
+}
+
 let installed = false;
 /** Starts audio on the first tap anywhere, and again after iOS interrupts it. Call once. */
 export function installAudioUnlock() {
@@ -111,9 +121,13 @@ export function installAudioUnlock() {
   for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) {
     window.addEventListener(ev, onGesture, { capture: true, passive: true });
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && ctx && (ctx.state as string) !== 'running') void ctx.resume().catch(() => {});
-  });
+  // iOS often leaves a context that was in the background "running" but
+  // silent, or stuck "interrupted". Don't trust it: drop it when the page
+  // hides, and the next tap builds a fresh one.
+  const reset = () => { if (document.visibilityState === 'hidden') dropContext(); };
+  document.addEventListener('visibilitychange', reset);
+  window.addEventListener('pagehide', dropContext);
+  window.addEventListener('pageshow', (e) => { if ((e as PageTransitionEvent).persisted) dropContext(); });
   // Buttons can ask for a sound in markup: <button data-sound="select">.
   window.addEventListener('click', (e) => {
     const el = (e.target as Element | null)?.closest?.('[data-sound]');
