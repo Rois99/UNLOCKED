@@ -9,7 +9,7 @@ import { demoFor } from '@/lib/exercises/demos';
 import { planWorkout } from '@/lib/training/plan';
 import { loadPlaces, todaysLocation } from '@/lib/training/location';
 import { supersetsReady, todaysSupersets, todaysVariant } from '@/lib/training/prefs';
-import { pairExercises, spotQuestion, supersetMinutes } from '@/lib/training/supersets';
+import { pairExercises, questionsFor, spotQuestion, supersetMinutes } from '@/lib/training/supersets';
 import { PER_HAND, STYLES, estimateMinutes, type Variant } from '@/lib/training/styles';
 import { clock } from '@/lib/time';
 import { startWorkout } from '@/app/workout/actions';
@@ -58,8 +58,11 @@ export default async function TodayPlanPage() {
   const tabataDay = current.variant === 'tabata';
   const spots = place?.spots ?? {};
   const partner = tabataDay ? new Map<string, string>() : pairExercises(pairItems, spots);
-  // The next near/far question that changes today's pairs (one at a time).
-  const askQ = ssReady && !tabataDay && place ? spotQuestion(pairItems, spots) : null;
+  // Supersets at a place not set up yet: its near/far questions, one at a
+  // time (all that its equipment raises, then any today's pairs still need).
+  const placeQs = place ? questionsFor(place.equipment) : [];
+  const openQs = placeQs.filter((q) => spots[q] === undefined);
+  const askQ = ssReady && !tabataDay && place ? (openQs[0] ?? spotQuestion(pairItems, spots)) : null;
   const askStations = askQ !== null;
   const canSuperset = ssReady && partner.size > 0;
   const showSuperset = canSuperset || askStations;
@@ -206,6 +209,9 @@ export default async function TodayPlanPage() {
             </div>
             {askQ && ssOn && place && (
               <div className="mt-2 rounded-2xl border border-ember bg-surface p-3">
+                {openQs.length > 0 && placeQs.length > 1 && (
+                  <p className="text-[11px] font-bold text-ember-2">{s.superset.spotStep(placeQs.length - openQs.length + 1, placeQs.length, place.name)}</p>
+                )}
                 <p className="text-[13px] font-bold leading-snug">{s.superset.spotAsk[askQ]}</p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   {([true, false] as const).map((near) => (
