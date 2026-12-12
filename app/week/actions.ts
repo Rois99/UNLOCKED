@@ -59,26 +59,29 @@ export async function applyDays(days: number[]) {
 async function upsertMerge(row: Record<string, unknown>) {
   const { error } = await supabaseAdmin.from('schedule_overrides').upsert(row);
   if (error) {
-    const { merge_drop: _, ...rest } = row;
-    void _;
+    const { merge_drop: _d, merge_into: _i, ...rest } = row;
+    void _d; void _i;
     await supabaseAdmin.from('schedule_overrides').upsert(rest);
   }
 }
 
 /**
- * Busy week: two workouts become one longer one. The user picks the day to
- * free (e.g. a busy Sunday); its workout joins the next one. This week (two
- * workouts still to do), or next week, planned ahead (week=next).
+ * Busy week: two workouts become one longer one. The user picks both days
+ * (Roi): the first is freed, the second becomes the merged workout. This
+ * week (two workouts still to do), or next week, planned ahead (week=next).
  */
 export async function mergeTwo(formData?: FormData) {
   const userId = await requireUserId();
   const now = new Date();
   const asked = Number(formData?.get('drop'));
+  const intoRaw = formData?.get('into');
+  const into = intoRaw === null || intoRaw === undefined || intoRaw === '' ? NaN : Number(intoRaw);
 
   if (formData?.get('week') === 'next') {
     const next = await loadNextWeek(userId);
     if (next.mergePending || next.days.length < 2 || !next.days.includes(asked as never)) done('/week');
-    await upsertMerge({ user_id: userId, week_start: next.start, training_days: next.days.filter((d) => d !== asked), merge_pending: true, merge_drop: asked });
+    const nextInto = next.days.includes(into as never) && into !== asked ? into : null;
+    await upsertMerge({ user_id: userId, week_start: next.start, training_days: next.days.filter((d) => d !== asked), merge_pending: true, merge_drop: asked, merge_into: nextInto });
     done('/week');
   }
 
@@ -95,7 +98,8 @@ export async function mergeTwo(formData?: FormData) {
   const pickable = plan.days.filter((d) => !doneDays.includes(d));
   const drop = pickable.includes(asked as never) ? asked : ahead.length > 0 ? ahead[ahead.length - 1] : missed;
   if (drop === undefined) done('/week');
-  await upsertMerge({ user_id: userId, week_start: isoDate(weekStart(now)), training_days: plan.days.filter((d) => d !== drop), merge_pending: true, merge_drop: drop });
+  const thisInto = pickable.includes(into as never) && into !== drop ? into : null;
+  await upsertMerge({ user_id: userId, week_start: isoDate(weekStart(now)), training_days: plan.days.filter((d) => d !== drop), merge_pending: true, merge_drop: drop, merge_into: thisInto });
   done('/today');
 }
 
@@ -116,7 +120,7 @@ export async function cancelMerge(formData?: FormData) {
   if (typeof row!.merge_drop === 'number') days.add(row!.merge_drop);
   else for (const d of (schedule?.training_days ?? []) as number[]) days.add(d);
   const back = { training_days: [...days].sort((a, b) => a - b), merge_pending: false };
-  const r = await supabaseAdmin.from('schedule_overrides').update({ ...back, merge_drop: null }).eq('user_id', userId).eq('week_start', start);
+  const r = await supabaseAdmin.from('schedule_overrides').update({ ...back, merge_drop: null, merge_into: null }).eq('user_id', userId).eq('week_start', start);
   if (r.error) await supabaseAdmin.from('schedule_overrides').update(back).eq('user_id', userId).eq('week_start', start);
   done('/week');
 }

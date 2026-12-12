@@ -4,6 +4,7 @@ import { getI18n } from '@/lib/i18n/server';
 import { loadHistory, loadNextWeek, loadWeekPlan } from '@/lib/training/history';
 import { weekStart } from '@/lib/progress';
 import { hasBackToBack, moveDay, suggestWeek, weekBalance } from '@/lib/training/rules';
+import MergePicker from '@/components/week/MergePicker';
 import { moveToday, saveWeek, applyDays, waiveOne, mergeTwo, cancelMerge } from './actions';
 
 export const dynamic  = 'force-dynamic';
@@ -62,14 +63,14 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
       {plan.mergePending && (
         <section className="mx-[18px] mt-3 rounded-[20px] border border-ember-line bg-ember-bg p-4">
           <h2 className="text-sm font-extrabold">{wk.mergePendingTitle}</h2>
-          <p className="mt-1 text-xs leading-normal text-ember-soft">{wk.mergePendingBody(plan.mergeDrop !== null ? t.weekdays[plan.mergeDrop] : null)}</p>
+          <p className="mt-1 text-xs leading-normal text-ember-soft">{wk.mergePendingBody(plan.mergeDrop !== null ? t.weekdays[plan.mergeDrop] : null, plan.mergeInto !== null ? t.weekdays[plan.mergeInto] : null)}</p>
           <form action={cancelMerge}><button className="mt-3 h-11 w-full rounded-xl border border-ember-line text-sm font-bold text-ember-soft">{wk.cancelMerge}</button></form>
         </section>
       )}
       {plan.mergeReady && next.mergePending && (
         <section className="mx-[18px] mt-3 rounded-[20px] border border-ember-line bg-ember-bg p-4">
           <h2 className="text-sm font-extrabold">{wk.mergeNextPendingTitle}</h2>
-          <p className="mt-1 text-xs leading-normal text-ember-soft">{wk.mergeNextPendingBody(next.mergeDrop !== null ? t.weekdays[next.mergeDrop] : null)}</p>
+          <p className="mt-1 text-xs leading-normal text-ember-soft">{wk.mergeNextPendingBody(next.mergeDrop !== null ? t.weekdays[next.mergeDrop] : null, next.mergeInto !== null ? t.weekdays[next.mergeInto] : null)}</p>
           <form action={cancelMerge}>
             <input type="hidden" name="week" value="next" />
             <button className="mt-3 h-11 w-full rounded-xl border border-ember-line text-sm font-bold text-ember-soft">{wk.cancelMerge}</button>
@@ -88,16 +89,8 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
             <form key={w.week} action={mergeTwo} className="mt-3 border-t border-line pt-3 first-of-type:border-t-0">
               <input type="hidden" name="week" value={w.week} />
               <p className="text-[13px] font-extrabold">{w.title}</p>
-              <p className="mt-0.5 text-xs text-soft">{wk.mergeWhich}</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {w.days.map((d, i) => (
-                  <label key={d} className="relative">
-                    <input type="radio" name="drop" value={d} defaultChecked={i === 0} className="peer sr-only" />
-                    <span className={`${pill} px-3.5`}>{t.weekdays[d]}</span>
-                  </label>
-                ))}
-              </div>
-              <button className="mt-3 h-11 w-full rounded-xl bg-paper text-sm font-extrabold text-ink">{wk.merge}</button>
+              <MergePicker days={w.days} names={t.weekdays as unknown as string[]}
+                texts={{ hint: wk.mergePickDrop, pickInto: wk.mergePickInto, ready: wk.mergeReady('{drop}', '{into}'), freed: wk.mergeFreed, merged: wk.mergeMerged, merge: wk.merge }} />
             </form>
           ))}
         </section>
