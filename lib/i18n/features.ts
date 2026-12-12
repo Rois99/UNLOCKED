@@ -9,6 +9,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 export const featuresEn = {
   today2: {
     place:      'Training at',
+    where:      'Where are you today?',
+    addPlace:   '+ Place',
     change:     'Change',
     short:      'Short version',
     move:       'Move to another day',
@@ -203,6 +205,8 @@ export const featuresEn = {
 export const featuresHe: typeof featuresEn = {
   today2: {
     place:      'מתאמן ב',
+    where:      'איפה אתה היום?',
+    addPlace:   '+ מקום',
     change:     'שינוי',
     short:      'גרסה קצרה',
     move:       'הזזה ליום אחר',

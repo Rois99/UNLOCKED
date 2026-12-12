@@ -85,9 +85,9 @@ export function goalRole(split: ConcreteSplit, day: DayType, pattern: Pattern): 
 }
 
 /** Sets for a main exercise by its role today. */
-export function setsForRole(stageSets: number, role: DayRole): number {
-  if (role === 'focus') return Math.min(FOCUS_MAX_SETS, stageSets + 2);
-  if (role === 'practice') return Math.min(stageSets, PRACTICE_SETS);
+export function setsForRole(stageSets: number, role: DayRole, hard = false): number {
+  if (role === 'focus') return Math.min(FOCUS_MAX_SETS + (hard ? 1 : 0), stageSets + (hard ? 3 : 2));
+  if (role === 'practice') return Math.min(stageSets, PRACTICE_SETS + (hard ? 1 : 0));
   return 0;
 }
 

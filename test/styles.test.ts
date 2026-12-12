@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BODY_GOAL_RULES, MIN_REST, adjustRest, balanceMixed, adjustSets, estimateMinutes, isVariant, nextLoad, pickExtras, planTabata,
+  BODY_GOAL_RULES, MIN_REST, adjustRest, balanceMixed, adjustSets, estimateMinutes, finisherAllowed, isVariant, nextLoad, pickExtras, planTabata,
   parseVariantCookie, roundToStep, rulesFor, styleFilter, tabataBlocks, tabataOpen,
 } from '@/lib/training/styles';
 
@@ -44,11 +44,23 @@ describe('general goals', () => {
     expect(adjustSets(3, r)).toBe(3);
     expect(r.extras).toBeNull();
   });
-  it('abs adds core work, two in an hour', () => {
+  it('abs adds 2-3 core exercises a workout from a weekly target', () => {
     const r = BODY_GOAL_RULES.abs;
     expect(r.extras?.pool).toBe('core');
-    expect(r.extras?.count(45)).toBe(1);
-    expect(r.extras?.count(60)).toBe(2);
+    expect(r.extras?.count(60, 2, false)).toBe(3); // 15 sets over 2 days
+    expect(r.extras?.count(60, 3, false)).toBe(2);
+    expect(r.extras?.count(60, 5, false)).toBe(2); // never under 2
+    expect(r.extras?.count(30, 2, false)).toBe(2); // short session
+    expect(r.extras?.count(60, 3, true)).toBe(3); // hard: 20 sets
+  });
+  it('HIIT blocks stop at 3 a week (4 on hard)', () => {
+    expect(finisherAllowed(2)).toBe(true);
+    expect(finisherAllowed(3)).toBe(false);
+    expect(finisherAllowed(3, true)).toBe(true);
+  });
+  it('hard adds a set to accessories', () => {
+    expect(adjustSets(3, rulesFor('general', 'hard'))).toBe(4);
+    expect(adjustSets(3, rulesFor('general'))).toBe(3);
   });
   it('extras rotate: least recently done first, skipping what is in the workout', () => {
     const pool = [{ exercise_id: 'plank', sort_order: 0 }, { exercise_id: 'dead_bug', sort_order: 1 }, { exercise_id: 'hollow', sort_order: 2 }];

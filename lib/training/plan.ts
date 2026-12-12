@@ -18,10 +18,10 @@ import {
 } from '@/lib/training/rules';
 import { aiEnabled, generateAiPlan } from '@/lib/training/generator/ai';
 import {
-  TABATA, adjustRest, adjustSets, balanceMixed, isLegs, nextLoad, pickExtras, planTabata, rulesFor, styleFilter, tabataBlocks, tabataOpen,
+  TABATA, adjustRest, adjustSets, balanceMixed, finisherAllowed, isLegs, nextLoad, pickExtras, planTabata, rulesFor, styleFilter, tabataBlocks, tabataOpen,
   type BodyGoal, type Style, type Variant,
 } from '@/lib/training/styles';
-import { loadExtraWeek, loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
+import { loadExtraWeek, loadFinisherWeek, loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
 import { bodyWeight, estimateStrength, estimateWeight, ownedFor, snapDown, stepWeight, type Strength } from '@/lib/training/loads';
 import { bestSets } from '@/lib/training/history';
 import { cycleFor, dayFor, dayPatterns, extraAccessorySlots, goalRole, patternOf, resolveSplit, setsForRole, type DayRole, type DayType, type Pattern } from '@/lib/training/split';
@@ -242,7 +242,7 @@ export type PlanOptions = {
  *  4. After a long break everything starts at the bottom of the stage range.
  */
 export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {}) {
-  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek, { data: profile }, extraIds] = await Promise.all([
+  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek, { data: profile }, extraIds, finishersDone] = await Promise.all([
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null).order('priority'),
     loadContent(),
     loadFitContext(userId, opts.locationId),
@@ -253,10 +253,12 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     loadTabataWeek(userId),
     supabaseAdmin.from('profiles').select('weight_kg, height_m').eq('id', userId).maybeSingle(),
     loadExtraWeek(userId),
+    loadFinisherWeek(userId),
   ]);
   const active = (goals ?? []) as UserGoal[];
   const now = new Date();
-  const rules = rulesFor(prefs.bodyGoal);
+  const hard = prefs.intensity === 'hard';
+  const rules = rulesFor(prefs.bodyGoal, prefs.intensity);
   const st = opts.styleTexts;
   const tabataAvailable = content.v2 && tabataOpen(tabataWeek.count);
   // Weights at this place: the gym and mixed variants are offered only then.
@@ -430,7 +432,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
       stage: pick.stage, isTop,
     });
     // Merged: one set less per focus exercise, so two days fit in ~1.5 sessions.
-    const roleSets = Math.max(2, setsForRole(pick.stage.sets, roleOf(pick.goal.goal_id) === 'practice' ? 'practice' : 'focus') - (merged ? 1 : 0));
+    const roleSets = Math.max(2, setsForRole(pick.stage.sets, roleOf(pick.goal.goal_id) === 'practice' ? 'practice' : 'focus', hard) - (merged ? 1 : 0));
     let sets = plannedSets(roleSets, last?.hardInARow ?? 0);
     if (sets < roleSets) notes.push(texts.fewerSets(exName(pick.exercise)));
     if (longBreak) sets = shortSets(sets);
@@ -489,7 +491,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
         && (style !== 'calisthenics' || ex.category !== 'gym');
     })
     : [];
-  const extras = rules.extras && !opts.short ? pickExtras(extraPool, rules.extras.count(week.minutes), taken, lastDone) : [];
+  const extras = rules.extras && !opts.short ? pickExtras(extraPool, rules.extras.count(week.minutes, week.days.length, hard), taken, lastDone) : [];
   if (prefs.bodyGoal && prefs.bodyGoal !== 'general' && st) notes.push(st.bodyGoal[prefs.bodyGoal]);
 
   const accLasts = await lastPerformances(userId, [...chosen.map((c) => c.key), ...extras.map((x) => x.exercise_id)], undefined, content.v2);
@@ -529,8 +531,9 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     rows.push({ exercise, goalId: null, stage, planned, sets, role: 'extra', ...loadFor(exercise, last, stage, loadCtx) });
   }
 
-  // 7. Weight loss: one Tabata block to finish a long enough session.
-  if (content.v2 && rules.finisherFromMinutes !== null && week.minutes >= rules.finisherFromMinutes && !opts.short && rows.length > 0) {
+  // 7. Weight loss: one Tabata block to finish a long enough session, while the week's HIIT is under the cap.
+  if (content.v2 && rules.finisherFromMinutes !== null && week.minutes >= rules.finisherFromMinutes && !opts.short && rows.length > 0
+    && finisherAllowed(tabataWeek.count + finishersDone, hard)) {
     const pool = content.pools
       .filter((p) => p.pool === 'tabata' && !taken.has(p.exercise_id) && !extras.some((x) => x.exercise_id === p.exercise_id))
       .filter((p) => { const ex = content.exById.get(p.exercise_id)!; return fits(ex, fit.ctx) && !rest.has(ex.primary_muscle) && isLegs(ex.primary_muscle); })

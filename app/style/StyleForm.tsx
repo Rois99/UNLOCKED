@@ -6,9 +6,10 @@ import { savePrefs } from './actions';
 
 type Option = { key: string; name: string; blurb: string };
 
-export default function StyleForm({ styles, future, goals, splits, style, goal, split, splitTexts, texts, disabled }: {
+export default function StyleForm({ styles, future, goals, splits, style, goal, split, splitTexts, levels, level, levelTexts, texts, disabled }: {
   styles: Option[]; future: Option[]; goals: Option[]; splits: (Option & { tag?: string })[]; style: string; goal: string | null; split: string;
   splitTexts: { title: string; sub: string; yours: string; warn: string | null };
+  levels: Option[]; level: string; levelTexts: { title: string; sub: string };
   texts: { styleTitle: string; goalTitle: string; goalSub: string; soon: string; save: string; saved: string; weightsHint: string; failed: string };
   disabled: boolean;
 }) {
@@ -16,6 +17,7 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
   const [st, setSt] = useState(style);
   const [g, setG] = useState(goal ?? 'general');
   const [sp, setSp] = useState(split);
+  const [lv, setLv] = useState(level);
   const [state, setState] = useState<'idle' | 'saved' | 'failed'>('idle');
   const [pending, start] = useTransition();
   const save = () => start(async () => {
@@ -23,6 +25,7 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
     f.set('style', st);
     f.set('body_goal', g);
     f.set('split', sp);
+    f.set('intensity', lv);
     const r = await savePrefs(f);
     setState(r.ok ? 'saved' : 'failed');
     if (r.ok) router.refresh();
@@ -78,6 +81,19 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
         </div>
         <p className="mt-1.5 text-[11px] text-muted">{splitTexts.yours}</p>
         {splitTexts.warn && sp === 'ppl' && <p className="mt-1 text-[11px] font-bold text-ember-soft">{splitTexts.warn}</p>}
+      </section>
+
+      <section>
+        <h2 className="text-sm font-extrabold">{levelTexts.title}</h2>
+        <p className="mt-0.5 text-xs text-muted">{levelTexts.sub}</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {levels.map((o) => (
+            <button key={o.key} type="button" aria-pressed={lv === o.key} onClick={() => { setLv(o.key); setState('idle'); }} className={card(lv === o.key)}>
+              <span className="text-[15px] font-black">{o.name}</span>
+              <span className="mt-0.5 text-[11px] leading-snug text-soft">{o.blurb}</span>
+            </button>
+          ))}
+        </div>
       </section>
 
       <button type="button" disabled={pending || disabled} onClick={save}

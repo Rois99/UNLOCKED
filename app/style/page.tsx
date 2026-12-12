@@ -4,7 +4,7 @@ import { requireUserId } from '@/lib/auth';
 import { getI18n } from '@/lib/i18n/server';
 import { loadPrefs } from '@/lib/training/prefs';
 import { fits, loadContent, loadFitContext } from '@/lib/training/plan';
-import { BODY_GOALS, FUTURE_STYLES, STYLES } from '@/lib/training/styles';
+import { BODY_GOALS, FUTURE_STYLES, INTENSITIES, STYLES } from '@/lib/training/styles';
 import { loadWeekPlan } from '@/lib/training/history';
 import { SPLITS, resolveSplit } from '@/lib/training/split';
 import StyleForm from './StyleForm';
@@ -42,6 +42,9 @@ export default async function StylePage() {
         splits={SPLITS.map((k) => ({ key: k, name: s.split.names[k], blurb: s.split.blurbs[k], tag: k === 'auto' ? s.split.recommended : undefined }))}
         split={prefs.split}
         splitTexts={{ title: s.split.title, sub: s.split.sub, yours: s.split.yours(s.split.names[autoPick]), warn: days < 5 ? s.split.fewDays : null }}
+        levels={INTENSITIES.map((k) => ({ key: k, name: s.intensity.names[k], blurb: s.intensity.blurbs[k] }))}
+        level={prefs.intensity}
+        levelTexts={{ title: s.intensity.title, sub: s.intensity.sub }}
         style={style} goal={prefs.bodyGoal}
         texts={{ styleTitle: s.page.styleTitle, goalTitle: s.page.goalTitle, goalSub: s.page.goalSub, soon: s.page.soon, save: s.page.save, saved: s.page.saved, weightsHint: s.page.weightsHint, failed: s.page.needSql }}
         disabled={!prefs.ready}

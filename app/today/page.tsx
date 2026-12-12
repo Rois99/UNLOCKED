@@ -295,15 +295,28 @@ export default async function TodayPage() {
               {isTrainingDay && <Link href="/week" className="flex h-10 items-center rounded-xl px-3 hover:bg-raised hover:text-soft">{t.today2.move}</Link>}
             </div>
           )}
-          {!openWorkout && places.length > 1 && (
-            <form action={pickPlace} className="relative mt-1.5 flex items-center gap-2 border-t border-line pt-2.5">
-              <label htmlFor="place" className="text-xs text-muted">{t.today2.place}</label>
-              <select id="place" name="place" defaultValue={location?.id}
-                className="h-10 min-w-0 flex-1 rounded-lg border border-line-2 bg-raised px-2 text-sm font-bold text-paper">
-                {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              <button className="h-10 rounded-lg px-3 text-[13px] font-bold text-[#FF8A3D] hover:bg-raised">{t.today2.change}</button>
-            </form>
+          {!openWorkout && places.length > 0 && (
+            <div className="relative mt-1.5 border-t border-line pt-2.5">
+              <p className="text-xs text-muted">{t.today2.where}</p>
+              {/* One tap per place: the plan follows that place's equipment for the rest of today. */}
+              <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5">
+                {places.map((p) => {
+                  const on = p.id === location?.id;
+                  return (
+                    <form key={p.id} action={pickPlace} className="flex-none">
+                      <input type="hidden" name="place" value={p.id} />
+                      <button type="submit" aria-pressed={on} disabled={on}
+                        className={`press h-9 rounded-full border px-3.5 text-[13px] font-bold ${on ? 'border-ember bg-ember-bg text-paper' : 'border-line-2 text-soft hover:border-line-3'}`}>
+                        {p.name}
+                      </button>
+                    </form>
+                  );
+                })}
+                <Link href="/settings#places" className="flex h-9 flex-none items-center rounded-full border border-dashed border-line-2 px-3.5 text-[13px] font-bold text-muted hover:border-line-3">
+                  {t.today2.addPlace}
+                </Link>
+              </div>
+            </div>
           )}
         </section>
       )}

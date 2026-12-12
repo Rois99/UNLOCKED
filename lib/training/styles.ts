@@ -64,7 +64,7 @@ export type BodyGoalRules = {
   /** Sets added to every accessory (capped at MAX_ACCESSORY_SETS). */
   extraAccessorySets: number;
   /** Extra exercises per workout from a pool, by session length. */
-  extras: { pool: 'core' | 'legs_burn'; count: (minutes: number) => number } | null;
+  extras: { pool: 'core' | 'legs_burn'; count: (minutes: number, days: number, hard: boolean) => number } | null;
   /** A one-block Tabata at the end of a regular workout (sessions of this length and up). */
   finisherFromMinutes: number | null;
   /** Prefer exercises with an external load among the accessories. */
@@ -85,18 +85,65 @@ export const MAX_ACCESSORY_SETS = 5;
  * How each general goal shapes the plan. Placeholder values for the coach:
  *  - lose weight: shorter rests, extra leg work (big muscles burn the most),
  *    a Tabata finisher from 45 minutes, legs in at least two Tabata blocks.
- *  - abs: one core exercise every workout, two in a 60-minute session.
+ *  - abs: 2-3 core exercises every workout, from a weekly volume target
+ *    (see coreExercises).
  *  - gain mass: one more set on accessories, longer rests, weighted
  *    exercises first among the accessories.
  */
 export const BODY_GOAL_RULES: Record<BodyGoal, BodyGoalRules> = {
   general:     { restFactor: 1,    extraAccessorySets: 0, extras: null, finisherFromMinutes: null, preferLoaded: false, tabataLegBlocks: 1 },
   lose_weight: { restFactor: 0.75, extraAccessorySets: 0, extras: { pool: 'legs_burn', count: (m) => (m >= 60 ? 2 : 1) }, finisherFromMinutes: 45, preferLoaded: false, tabataLegBlocks: 2 },
-  abs:         { restFactor: 1,    extraAccessorySets: 0, extras: { pool: 'core', count: (m) => (m >= 60 ? 2 : 1) }, finisherFromMinutes: null, preferLoaded: false, tabataLegBlocks: 1 },
+  abs:         { restFactor: 1,    extraAccessorySets: 0, extras: { pool: 'core', count: (m, d, h) => coreExercises(m, d, h) }, finisherFromMinutes: null, preferLoaded: false, tabataLegBlocks: 1 },
   gain_mass:   { restFactor: 1.25, extraAccessorySets: 1, extras: null, finisherFromMinutes: null, preferLoaded: true, tabataLegBlocks: 1 },
 };
 
-export function rulesFor(goal: BodyGoal | null | undefined): BodyGoalRules {
+/**
+ * Core exercises per workout for the abs goal. The abs grow like any other
+ * muscle: weekly hard sets drive it, about 10-20 a week (Schoenfeld et al.
+ * 2017, Pelland et al. 2024), so the target is ~15 direct sets a week (20 on
+ * hard), 3 sets an exercise, spread over the training days. Never under 2 a
+ * workout, at most 3, and 2 in a session under 45 minutes. Core work does
+ * not burn the belly fat over it (Vispute et al. 2011, JSCR): that is the
+ * weight-loss side.
+ */
+export const CORE_WEEKLY_SETS = 15;
+export const CORE_WEEKLY_SETS_HARD = 20;
+export function coreExercises(minutes: number, days: number, hard = false): number {
+  const weekly = hard ? CORE_WEEKLY_SETS_HARD : CORE_WEEKLY_SETS;
+  const n = Math.ceil(weekly / 3 / Math.max(1, days));
+  return Math.max(2, Math.min(minutes < 45 ? 2 : 3, n));
+}
+
+/**
+ * How hard the week is. "hard" = the top of the evidence ranges, not past
+ * them: one more set on accessories and on practice lifts, up to 6 sets on a
+ * focus lift (under the ~11 sets per muscle per session where more stops
+ * helping, Remmert et al. 2025), ~20 weekly sets per muscle (Pelland et al.
+ * 2024: more volume, more growth, with smaller returns), and one more HIIT
+ * block a week.
+ */
+export const INTENSITIES = ['normal', 'hard'] as const;
+export type Intensity = (typeof INTENSITIES)[number];
+export const isIntensity = (v: unknown): v is Intensity => v === 'normal' || v === 'hard';
+
+/**
+ * HIIT blocks a week (the weekly Tabata workout and the 4-minute finishers
+ * together). ACSM's HIIT guidance: 2-3 sessions a week with recovery between,
+ * as high-intensity work every day raises injury and overtraining risk; done
+ * after the strength work it does not cost muscle growth (Schumann et al.
+ * 2022, Sports Med). So a finisher only while the week is under the cap.
+ */
+export const HIIT_PER_WEEK = 3;
+export function finisherAllowed(hiitThisWeek: number, hard = false): boolean {
+  return hiitThisWeek < HIIT_PER_WEEK + (hard ? 1 : 0);
+}
+
+export function rulesFor(goal: BodyGoal | null | undefined, intensity: Intensity = 'normal'): BodyGoalRules {
+  const r = rulesForGoal(goal);
+  return intensity === 'hard' ? { ...r, extraAccessorySets: r.extraAccessorySets + 1 } : r;
+}
+
+function rulesForGoal(goal: BodyGoal | null | undefined): BodyGoalRules {
   return BODY_GOAL_RULES[goal ?? 'general'] ?? BODY_GOAL_RULES.general;
 }
 

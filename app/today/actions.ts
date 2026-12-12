@@ -19,6 +19,7 @@ export async function pickPlace(formData: FormData) {
   if (!place || place.isDefault) jar.delete(LOCATION_COOKIE);
   else jar.set(LOCATION_COOKIE, `${place.id}|${isoDate(new Date())}`, { httpOnly: true, sameSite: 'lax', maxAge: 86_400, path: '/' });
   revalidatePath('/today');
+  revalidatePath('/today/plan');
 }
 
 /** Picks one of the workouts the app built for today (a style, or Tabata), for the rest of today. */

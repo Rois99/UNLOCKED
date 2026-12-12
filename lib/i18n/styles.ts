@@ -14,8 +14,8 @@ export const stylesEn = {
     goals: { general: 'General fitness', lose_weight: 'Lose weight', abs: 'Abs', gain_mass: 'Gain mass' } as Record<BodyGoal, string>,
     goalBlurbs: {
       general: 'The plan follows your skill goals only.',
-      lose_weight: 'Shorter rests, an extra leg exercise (big muscles burn the most), a Tabata finisher in longer sessions, and Tabata is extra recommended.',
-      abs: 'A core exercise in every workout, two in a 60-minute session.',
+      lose_weight: 'Shorter rests, an extra leg exercise (big muscles burn the most), and a 4-minute Tabata finisher in longer sessions, up to 3 HIIT blocks a week with the Tabata workout. Food matters most for weight loss.',
+      abs: '2-3 core exercises every workout, about 15 sets a week (20 on hard). Core work builds the abs; the fat over them goes with weight loss.',
       gain_mass: 'One more set on accessories, longer rests, and weights first among them.',
     } as Record<BodyGoal, string>,
     plan: {
@@ -23,7 +23,7 @@ export const stylesEn = {
       bodyGoal: {
         general: '',
         lose_weight: 'For weight loss: shorter rests and extra leg work.',
-        abs: 'For abs: a core exercise added.',
+        abs: 'For abs: core exercises added.',
         gain_mass: 'For mass: an extra set on accessories and longer rests.',
       } as Record<BodyGoal, string>,
       finisher: 'A 4-minute Tabata block closes the workout.',
@@ -92,6 +92,15 @@ export const stylesEn = {
       days: { pull: 'Pull day', push: 'Push day', legs: 'Legs day', upper: 'Upper body day', lower: 'Legs and core day' } as Record<string, string>,
       dayNote: 'Focus today: more sets and support exercises for these muscles.',
       fewDays: 'With fewer than 5 days, some muscles get only one day a week here. Automatic is better for you.',
+    },
+    intensity: {
+      title: 'How hard?',
+      sub: 'Both stay inside what research supports. Hard goes to the top of the range.',
+      names: { normal: 'Normal', hard: 'Hard' } as Record<string, string>,
+      blurbs: {
+        normal: 'About 10-15 sets a week per muscle. Good for most people and for steady progress.',
+        hard: 'Up to about 20 sets a week per muscle: one more set on accessories, up to 6 on the day\'s main exercise, one more HIIT block a week. Sleep and food have to keep up.',
+      } as Record<string, string>,
     },
     superset: {
       title: 'How to do it?',
@@ -166,8 +175,8 @@ export const stylesHe: typeof stylesEn = {
     goals: { general: 'כושר כללי', lose_weight: 'ירידה במשקל', abs: 'בטן', gain_mass: 'עלייה במסה' },
     goalBlurbs: {
       general: 'התוכנית נבנית לפי היעדים שלך בלבד.',
-      lose_weight: 'מנוחות קצרות יותר, תרגיל רגליים נוסף (השרירים הגדולים שורפים הכי הרבה), בלוק טאבטה בסוף אימון ארוך, וטאבטה מומלצת במיוחד.',
-      abs: 'תרגיל בטן בכל אימון, ושניים באימון של 60 דקות.',
+      lose_weight: 'מנוחות קצרות יותר, תרגיל רגליים נוסף (השרירים הגדולים שורפים הכי הרבה), ובלוק טאבטה של 4 דקות בסוף אימון ארוך, עד 3 בלוקים עצימים בשבוע יחד עם אימון הטאבטה. התזונה היא העיקר בירידה במשקל.',
+      abs: '2-3 תרגילי בטן בכל אימון, בערך 15 סטים בשבוע (20 בקשה). תרגילי בטן בונים את השריר, והשומן שמעליו יורד עם הירידה במשקל.',
       gain_mass: 'סט נוסף בתרגילי העזר, מנוחות ארוכות יותר, ומשקולות קודם.',
     },
     plan: {
@@ -175,7 +184,7 @@ export const stylesHe: typeof stylesEn = {
       bodyGoal: {
         general: '',
         lose_weight: 'בשביל הירידה במשקל: מנוחות קצרות יותר ועוד עבודת רגליים.',
-        abs: 'בשביל הבטן: נוסף תרגיל בטן.',
+        abs: 'בשביל הבטן: נוספו תרגילי בטן.',
         gain_mass: 'בשביל המסה: סט נוסף בתרגילי העזר ומנוחות ארוכות יותר.',
       },
       finisher: 'בלוק טאבטה של 4 דקות סוגר את האימון.',
@@ -244,6 +253,15 @@ export const stylesHe: typeof stylesEn = {
       days: { pull: 'יום משיכה', push: 'יום דחיפה', legs: 'יום רגליים', upper: 'יום פלג גוף עליון', lower: 'יום רגליים ובטן' },
       dayNote: 'הדגש היום: יותר סטים ותרגילי עזר לשרירים האלה.',
       fewDays: 'בפחות מ-5 ימים, חלק מהשרירים יקבלו כאן רק יום אחד בשבוע. האוטומטי עדיף לך.',
+    },
+    intensity: {
+      title: 'כמה קשה?',
+      sub: 'שתי הרמות בתוך מה שהמחקר ממליץ. "קשה" הולך לקצה העליון.',
+      names: { normal: 'רגיל', hard: 'קשה' },
+      blurbs: {
+        normal: 'בערך 10-15 סטים בשבוע לכל שריר. מתאים לרוב האנשים ולהתקדמות יציבה.',
+        hard: 'עד בערך 20 סטים בשבוע לכל שריר: סט נוסף בתרגילי העזר, עד 6 סטים בתרגיל המרכזי של היום, ובלוק עצים נוסף בשבוע. צריך שינה ואוכל שיעמדו בזה.',
+      },
     },
     superset: {
       title: 'איך לבצע?',

@@ -10,13 +10,15 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isoDate } from '@/lib/training/history';
 import { weekStart } from '@/lib/progress';
 import { isSplit, type Split } from '@/lib/training/split';
-import { isBodyGoal, isStyle, parseVariantCookie, type BodyGoal, type Style, type Variant } from '@/lib/training/styles';
+import { isBodyGoal, isIntensity, isStyle, parseVariantCookie, type BodyGoal, type Intensity, type Style, type Variant } from '@/lib/training/styles';
 
 export type Prefs = {
   style: Style;
   bodyGoal: BodyGoal | null;
   /** How the week is split (auto = by the number of training days). */
   split: Split;
+  /** How hard the week is (needs the intensity migration; normal before it). */
+  intensity: Intensity;
   /** A row was saved (the user chose a style at least once). */
   saved: boolean;
   /** The training_prefs table exists (the styles migration has run). */
@@ -25,11 +27,12 @@ export type Prefs = {
 
 export const loadPrefs = cache(async (userId: string): Promise<Prefs> => {
   const { data, error } = await supabaseAdmin.from('training_prefs').select('*').eq('user_id', userId).maybeSingle();
-  if (error) return { style: 'calisthenics', bodyGoal: null, split: 'auto', saved: false, ready: false };
+  if (error) return { style: 'calisthenics', bodyGoal: null, split: 'auto', intensity: 'normal', saved: false, ready: false };
   return {
     style: isStyle(data?.style) ? data.style : 'calisthenics',
     bodyGoal: isBodyGoal(data?.body_goal) ? data.body_goal : null,
     split: isSplit(data?.split) ? data.split : 'auto',
+    intensity: isIntensity(data?.intensity) ? data.intensity : 'normal',
     saved: Boolean(data),
     ready: true,
   };
@@ -43,6 +46,19 @@ export const loadTabataWeek = cache(async (userId: string): Promise<{ count: num
     .in('status', ['completed', 'partial']).gte('finished_at', since);
   if (error || !data) return { count: 0, ids: [] };
   return { count: data.length, ids: data.map((w) => w.id as string) };
+});
+
+/**
+ * Tabata finishers (a Tabata block at the end of a regular workout) this
+ * week: with the weekly Tabata workout they make the week's HIIT count.
+ */
+export const loadFinisherWeek = cache(async (userId: string): Promise<number> => {
+  const since = weekStart(new Date()).toISOString();
+  const { data, error } = await supabaseAdmin
+    .from('workouts').select('id, kind, workout_exercises!inner(role)').eq('user_id', userId)
+    .eq('workout_exercises.role', 'tabata').neq('kind', 'tabata')
+    .in('status', ['completed', 'partial']).gte('finished_at', since);
+  return error || !data ? 0 : data.length;
 });
 
 /** Extra workouts (add-ons after the day's workout) this week, by id: they do not use a training day. */

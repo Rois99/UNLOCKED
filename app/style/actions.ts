@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { isBodyGoal, isStyle } from '@/lib/training/styles';
+import { isBodyGoal, isIntensity, isStyle } from '@/lib/training/styles';
 import { isSplit } from '@/lib/training/split';
 
 /** Saves the default style and the general goal. */
@@ -21,6 +21,12 @@ export async function savePrefs(formData: FormData): Promise<{ ok: boolean }> {
   if (isSplit(split)) {
     const r = await supabaseAdmin.from('training_prefs').update({ split }).eq('user_id', userId);
     if (r.error && split !== 'auto') return { ok: false };
+  }
+  // Intensity: its own migration too.
+  const intensity = String(formData.get('intensity') ?? '');
+  if (isIntensity(intensity)) {
+    const r = await supabaseAdmin.from('training_prefs').update({ intensity }).eq('user_id', userId);
+    if (r.error && intensity !== 'normal') return { ok: false };
   }
   revalidatePath('/today');
   revalidatePath('/today/plan');
