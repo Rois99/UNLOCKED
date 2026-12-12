@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextOfPair, pairExercises, pairScore, supersetMinutes } from '@/lib/training/supersets';
+import { nextOfPair, pairExercises, pairScore, stationQuestion, supersetMinutes } from '@/lib/training/supersets';
 
 const dips = { id: 'dips', muscle: 'triceps', secondary: ['chest', 'front_shoulder'] };
 const pullups = { id: 'pull', muscle: 'upper_back', secondary: ['lats', 'biceps'] };
@@ -52,11 +52,19 @@ describe('supersets stay at one station', () => {
   const pullBar = { id: 'pull', muscle: 'upper_back', equipment: ['pull_up_bar'] };
   const row = { id: 'row', muscle: 'lats', equipment: ['dumbbells', 'bench'] };
   const curl = { id: 'curl', muscle: 'biceps', equipment: ['dumbbells'] };
-  it('pairs the bar with the dip bars, and with carried dumbbells', () => {
+  const plank = { id: 'plank', muscle: 'core', equipment: [] };
+  it('pairs the bar with the dip bars, and floor work with anything', () => {
     expect(pairScore(dipsBars, pullBar)).toBe(3);
-    expect(pairScore(dipsBars, curl)).toBe(3);
+    expect(pairScore(dipsBars, plank)).toBe(1);
+    expect(pairScore(row, plank)).toBe(1);
   });
-  it('does not pair the dip bars with a bench exercise', () => {
+  it('does not pair the bars with weights unless the user said they are close', () => {
     expect(pairScore(dipsBars, row)).toBe(0);
+    expect(pairScore(dipsBars, curl)).toBe(0);
+    expect(pairScore(dipsBars, row, true)).toBe(3);
+  });
+  it('asks only when being close would add a pair', () => {
+    expect(stationQuestion([dipsBars, row])).toBe(true);
+    expect(stationQuestion([dipsBars, pullBar])).toBe(false);
   });
 });

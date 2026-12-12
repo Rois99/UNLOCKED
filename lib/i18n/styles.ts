@@ -99,6 +99,10 @@ export const stylesEn = {
       on: 'Supersets',
       none: 'No supersets today: every exercise works the same muscles, and pairing them would cost volume.',
       hint: 'Supersets: two exercises for different muscles back to back (A1 then A2), then one rest. About a third less time, same results (Zhang, Weakley et al. 2025). It feels harder.',
+      stationsAsk: 'Are the pull-up bar and dip bars close enough to the weights and bench to go back and forth in a superset?',
+      stationsYes: 'Yes, close',
+      stationsNo: 'No, far apart',
+      stationsWhy: 'Asked once for this place. "No" pairs only exercises at the same spot (bar with dip bars, weights with weights, floor work with anything). You can change it in the place settings.',
     },
     extra: {
       title: 'Extra workout',
@@ -247,6 +251,10 @@ export const stylesHe: typeof stylesEn = {
       on: 'סופר-סטים',
       none: 'היום אין סופר-סטים: כל התרגילים עובדים על אותם שרירים, וזיווג שלהם היה פוגע בנפח.',
       hint: 'סופר-סט: שני תרגילים לשרירים שונים ברצף (A1 ואז A2), ואז מנוחה אחת. בערך שליש פחות זמן ואותן תוצאות (Zhang, Weakley ועמיתים, 2025). מרגיש קשה יותר.',
+      stationsAsk: 'האם המתח והמקבילים במרחק סביר מהמשקולות והספסל, כך שאפשר לעבור ביניהם בסופר-סט?',
+      stationsYes: 'כן, קרובים',
+      stationsNo: 'לא, רחוקים',
+      stationsWhy: 'נשאל פעם אחת למקום הזה. ב"לא" נזווג רק תרגילים באותה נקודה (מתח עם מקבילים, משקולות עם משקולות, תרגילי רצפה עם הכול). אפשר לשנות בהגדרות המקום.',
     },
     extra: {
       title: 'אימון נוסף',

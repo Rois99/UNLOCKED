@@ -7,13 +7,13 @@ import { getI18n } from '@/lib/i18n/server';
 import { localName } from '@/lib/i18n/dictionaries';
 import { demoFor } from '@/lib/exercises/demos';
 import { planWorkout } from '@/lib/training/plan';
-import { todaysLocation } from '@/lib/training/location';
+import { loadPlaces, todaysLocation } from '@/lib/training/location';
 import { supersetsReady, todaysSupersets, todaysVariant } from '@/lib/training/prefs';
-import { pairExercises, supersetMinutes } from '@/lib/training/supersets';
+import { pairExercises, stationQuestion, supersetMinutes } from '@/lib/training/supersets';
 import { PER_HAND, STYLES, estimateMinutes, type Variant } from '@/lib/training/styles';
 import { clock } from '@/lib/time';
 import { startWorkout } from '@/app/workout/actions';
-import { pickSupersets, pickVariant, saveBodyWeight } from '../actions';
+import { pickSupersets, pickVariant, saveBodyWeight, saveStationsClose } from '../actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -50,14 +50,22 @@ export default async function TodayPlanPage() {
   // Supersets: pairs of different muscles (opposing ones first), one rest per pair.
   const [ssReady, ssOn] = await Promise.all([supersetsReady(), todaysSupersets()]);
   const rowKey = (i: number) => String(i);
-  const partner = current.variant === 'tabata' ? new Map<string, string>() : pairExercises(current.rows.map((r, i) => ({
+  // The bar and the weights may be far apart: asked once per place (Roi).
+  const place = (await loadPlaces(userId)).find((pl) => (locationId ? pl.id === locationId : pl.isDefault)) ?? null;
+  const pairItems = current.rows.map((r, i) => ({
     id: rowKey(i), muscle: r.exercise.primary_muscle, secondary: r.exercise.secondary_muscles ?? [], tabata: r.role === 'tabata', equipment: r.exercise.equipment,
-  })));
+  }));
+  const tabataDay = current.variant === 'tabata';
+  const partner = tabataDay ? new Map<string, string>() : pairExercises(pairItems, place?.stationsClose === true);
+  const askStations = ssReady && !tabataDay && !!place && place.stationsClose === null && stationQuestion(pairItems);
   const canSuperset = ssReady && partner.size > 0;
+  const showSuperset = canSuperset || askStations;
   const workOf = (r: (typeof current.rows)[number]) => (r.exercise.measure_type.startsWith('seconds') ? r.planned : r.planned * 3) * (r.exercise.measure_type.endsWith('per_side') ? 2 : 1);
   const ssMinutes = supersetMinutes(current.rows.map((r, i) => ({ id: rowKey(i), sets: r.sets, work: workOf(r), rest: r.stage.rest_seconds })), partner);
   const plainMinutes = minutesOf(current);
   const useSs = canSuperset && ssOn;
+  // Picked but no pair yet (waiting on the stations answer): still shown as picked.
+  const ssPressed = canSuperset ? useSs : ssOn;
   // Letters for the pairs: A1 / A2, B1 / B2 …
   const pairTag = new Map<string, string>();
   let letter = 0;
@@ -178,25 +186,42 @@ export default async function TodayPlanPage() {
             );
           })}
         </ol>
-        {canSuperset && (
+        {showSuperset && (
           <div className="mt-3">
             <h3 className="text-sm font-extrabold">{s.superset.title}</h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {([false, true] as const).map((on) => (
                 <form key={String(on)} action={pickSupersets}>
                   <input type="hidden" name="ss" value={on ? '1' : '0'} />
-                  <button type="submit" aria-pressed={useSs === on}
-                    className={`press flex w-full flex-col items-start rounded-2xl border p-3 text-start ${useSs === on ? 'border-ember bg-ember-bg' : 'border-line bg-surface hover:border-line-2'}`}>
+                  <button type="submit" aria-pressed={ssPressed === on}
+                    className={`press flex w-full flex-col items-start rounded-2xl border p-3 text-start ${ssPressed === on ? 'border-ember bg-ember-bg' : 'border-line bg-surface hover:border-line-2'}`}>
                     <span className="text-[15px] font-black">{on ? s.superset.on : s.superset.off}</span>
                     <span className="mt-0.5 text-[11px] text-soft">{p.minutes(on ? ssMinutes : plainMinutes)}</span>
                   </button>
                 </form>
               ))}
             </div>
+            {askStations && ssOn && place && (
+              <div className="mt-2 rounded-2xl border border-ember bg-surface p-3">
+                <p className="text-[13px] font-bold leading-snug">{s.superset.stationsAsk}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  {([true, false] as const).map((close) => (
+                    <form key={String(close)} action={saveStationsClose}>
+                      <input type="hidden" name="place" value={place.id} />
+                      <input type="hidden" name="close" value={close ? '1' : '0'} />
+                      <button type="submit" className="press h-11 w-full rounded-xl border border-line-2 text-[13px] font-bold hover:border-ember">
+                        {close ? s.superset.stationsYes : s.superset.stationsNo}
+                      </button>
+                    </form>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-muted">{s.superset.stationsWhy}</p>
+              </div>
+            )}
             <p className="mt-1.5 text-[11px] leading-snug text-muted">{s.superset.hint}</p>
           </div>
         )}
-        {ssReady && !canSuperset && current.variant !== 'tabata' && current.rows.length > 1 && (
+        {ssReady && !showSuperset && current.variant !== 'tabata' && current.rows.length > 1 && (
           <p className="mt-3 text-[11px] leading-snug text-muted">{s.superset.none}</p>
         )}
         {current.rows.length > 0 && (

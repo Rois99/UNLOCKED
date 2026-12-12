@@ -64,6 +64,11 @@ export async function savePlace(placeId: string, formData: FormData) {
   if (!name) return;
   await supabaseAdmin.from('training_locations').update({ name, equipment }).eq('id', placeId).eq('user_id', userId);
   await saveWeights(userId, placeId, formData);
+  // Bar and weights close enough for supersets (after the stations migration).
+  const close = formData.get('close');
+  if (close === '1' || close === '0') {
+    await supabaseAdmin.from('training_locations').update({ stations_close: close === '1' }).eq('id', placeId).eq('user_id', userId);
+  }
   refresh();
 }
 

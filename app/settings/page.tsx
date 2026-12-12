@@ -141,6 +141,17 @@ export default async function SettingsPage() {
                         ))}
                       </div>
                     </details>
+                    <fieldset className="mt-3">
+                      <legend className="text-[13px] font-bold">{t.styles.superset.stationsAsk}</legend>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {(['1', '0'] as const).map((v) => (
+                          <label key={v}>
+                            <input type="radio" name="close" value={v} defaultChecked={p.stationsClose === (v === '1')} className={check} />
+                            <span className={`${pill} px-3`}>{v === '1' ? t.styles.superset.stationsYes : t.styles.superset.stationsNo}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
                     <button className={saveBtn}>{pl.save}</button>
                   </form>
                   {!p.isDefault && (

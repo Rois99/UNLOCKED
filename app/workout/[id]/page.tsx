@@ -12,6 +12,7 @@ import { parseLook } from '@/lib/avatar';
 import { PER_HAND } from '@/lib/training/styles';
 import { ownedFor } from '@/lib/training/loads';
 import { pairExercises } from '@/lib/training/supersets';
+import { loadPlaces } from '@/lib/training/location';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -110,10 +111,11 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   // Supersets: pairs of different muscles, worked out from the exercises themselves.
   if (workout.supersets) {
     const live = exercises.filter((e) => e.status !== 'swapped' && e.status !== 'skipped');
+    const place = (await loadPlaces(userId)).find((pl) => (workout.location_id ? pl.id === workout.location_id : pl.isDefault));
     const partner = pairExercises(live.map((e) => {
       const ex = exById.get(e.exerciseId)!;
       return { id: e.id, muscle: ex.primary_muscle, secondary: ex.secondary_muscles ?? [], tabata: e.role === 'tabata', equipment: ex.equipment };
-    }));
+    }), place?.stationsClose === true);
     for (const e of exercises) e.partner = partner.get(e.id) ?? null;
   }
 

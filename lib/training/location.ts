@@ -11,7 +11,7 @@ import { parseLocationCookie } from '@/lib/training/rules';
 
 export const LOCATION_COOKIE = 'loc';
 
-export type Place = { id: string; name: string; equipment: string[]; isDefault: boolean; dumbbells: number[]; kettlebells: number[] };
+export type Place = { id: string; name: string; equipment: string[]; isDefault: boolean; dumbbells: number[]; kettlebells: number[]; stationsClose: boolean | null };
 
 export const loadPlaces = cache(async (userId: string): Promise<Place[]> => {
   const { data } = await supabaseAdmin
@@ -22,6 +22,8 @@ export const loadPlaces = cache(async (userId: string): Promise<Place[]> => {
     // Missing before the owned-weights migration.
     dumbbells: ((l.dumbbell_kg ?? []) as (number | string)[]).map(Number),
     kettlebells: ((l.kettlebell_kg ?? []) as (number | string)[]).map(Number),
+    // Missing before the stations migration (= not asked).
+    stationsClose: typeof l.stations_close === 'boolean' ? l.stations_close : null,
   }));
 });
 

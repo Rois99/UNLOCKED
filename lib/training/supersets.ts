@@ -15,27 +15,30 @@ export type PairItem = { id: string; muscle: string; secondary?: string[]; tabat
 
 /**
  * Where an exercise is done. Roi: the pull-up bar and dip bars may be far
- * from the weights, so a pair must not send the user across the room.
+ * from the weights, and only the user knows, so the place stores the answer
+ * (training_locations.stations_close; null = not asked yet).
  *  - rig: pull-up bar, dip bars, rings (usually together, e.g. a park or a power tower)
- *  - bench: a bench or a barbell (they stay where they are)
- *  - free: floor work, dumbbells, kettlebells, bands (carried anywhere)
+ *  - weights: dumbbells, kettlebells, bench, barbell
+ *  - free: floor and bodyweight work, bands (done anywhere)
+ * Unless the user said the two are close, a pair never crosses rig and weights.
  */
-export type Station = 'rig' | 'bench' | 'free';
+export type Station = 'rig' | 'weights' | 'free';
 export function stationOf(equipment: string[] = []): Station {
   if (equipment.some((e) => e === 'pull_up_bar' || e === 'parallel_bars' || e === 'rings')) return 'rig';
-  if (equipment.some((e) => e === 'bench' || e === 'barbell' || e === 'gym')) return 'bench';
+  if (equipment.some((e) => e === 'bench' || e === 'barbell' || e === 'gym' || e === 'dumbbells' || e === 'kettlebell')) return 'weights';
   return 'free';
 }
-/** Two exercises can be paired where they are: the same station, or one done anywhere. */
-export const sameSpot = (a: PairItem, b: PairItem) => {
+/** Two exercises can be paired where they are: the same station, one done anywhere, or the stations are close. */
+export const sameSpot = (a: PairItem, b: PairItem, close = false) => {
+  if (close) return true;
   const sa = stationOf(a.equipment), sb = stationOf(b.equipment);
   return sa === sb || sa === 'free' || sb === 'free';
 };
 
 /** How well two exercises pair: 3 push/pull, 2 upper/lower, 1 with core, 0 = do not pair. */
-export function pairScore(a: PairItem, b: PairItem): number {
+export function pairScore(a: PairItem, b: PairItem, close = false): number {
   if (a.tabata || b.tabata) return 0;
-  if (!sameSpot(a, b)) return 0;
+  if (!sameSpot(a, b, close)) return 0;
   if (a.muscle === b.muscle) return 0;
   // A shared working muscle (e.g. dips' triceps and a press's triceps) loses volume.
   const am = new Set([a.muscle, ...(a.secondary ?? [])]);
@@ -51,9 +54,10 @@ export function pairScore(a: PairItem, b: PairItem): number {
 /**
  * Pairs a workout's exercises in order: each one takes the best later
  * partner still free (opposing muscles first, the nearest on ties).
- * Returns partner by id, both ways.
+ * Returns partner by id, both ways. close: the user said the bar and the
+ * weights are close enough to pair across them.
  */
-export function pairExercises(items: PairItem[]): Map<string, string> {
+export function pairExercises(items: PairItem[], close = false): Map<string, string> {
   const partner = new Map<string, string>();
   for (let i = 0; i < items.length; i++) {
     const a = items[i];
@@ -62,7 +66,7 @@ export function pairExercises(items: PairItem[]): Map<string, string> {
     for (let j = i + 1; j < items.length; j++) {
       const b = items[j];
       if (partner.has(b.id)) continue;
-      const s = pairScore(a, b);
+      const s = pairScore(a, b, close);
       if (s > bestScore) { best = j; bestScore = s; }
     }
     if (best >= 0) {
@@ -109,3 +113,6 @@ export function nextOfPair(a: { id: string; done: number; left: number }, b: { i
   if (a.left === 0) return b.id;
   return b.done < a.done ? b.id : a.id;
 }
+
+/** Pairing would gain from the stations being close: worth asking the user (once per place). */
+export const stationQuestion = (items: PairItem[]) => pairExercises(items, true).size > pairExercises(items).size;

@@ -41,6 +41,20 @@ export async function pickSupersets(formData: FormData) {
   revalidatePath('/today/plan');
 }
 
+/**
+ * The answer to "are the bar and the weights close enough for a superset?",
+ * kept on the place (asked once per place). Needs the stations migration.
+ */
+export async function saveStationsClose(formData: FormData) {
+  const userId = await requireUserId();
+  const placeId = String(formData.get('place') ?? '');
+  const close = formData.get('close') === '1';
+  if (!placeId) return;
+  await supabaseAdmin.from('training_locations').update({ stations_close: close }).eq('id', placeId).eq('user_id', userId);
+  revalidatePath('/today/plan');
+  revalidatePath('/settings');
+}
+
 /** Body weight for the weight estimates (profiles.weight_kg). */
 export async function saveBodyWeight(formData: FormData) {
   const userId = await requireUserId();
