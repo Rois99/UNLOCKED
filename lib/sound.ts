@@ -92,6 +92,16 @@ export function unlockAudio(): AudioContext | null {
   return ctx;
 }
 
+/** For the settings test: start audio inside the tap, wait for it, then play. Returns what the engine sees. */
+export async function testSound(): Promise<string> {
+  const c = unlockAudio();
+  if (!c) return 'no-webaudio';
+  try { await c.resume(); } catch (e) { return `resume-failed:${(e as Error)?.name ?? '?'}`; }
+  if (soundOn() && out) sounds.finish();
+  const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession?.type ?? 'none';
+  return `${c.state} · ${c.sampleRate} · ${session}`;
+}
+
 let installed = false;
 /** Starts audio on the first tap anywhere, and again after iOS interrupts it. Call once. */
 export function installAudioUnlock() {

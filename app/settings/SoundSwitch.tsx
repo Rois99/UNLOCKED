@@ -1,7 +1,7 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
-import { canOverrideSilent, setSilentOverride, setSoundOn, silentOverride, soundOn, sounds, unlockAudio } from '@/lib/sound';
+import { useState, useSyncExternalStore } from 'react';
+import { canOverrideSilent, setSilentOverride, setSoundOn, silentOverride, soundOn, sounds, testSound, unlockAudio } from '@/lib/sound';
 
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -17,6 +17,7 @@ export default function SoundSwitch({ labels }: { labels: Labels }) {
   const on = useSyncExternalStore(subscribe, soundOn, () => true);
   const silent = useSyncExternalStore(subscribe, silentOverride, () => false);
   const canSilent = useSyncExternalStore(subscribe, canOverrideSilent, () => false);
+  const [status, setStatus] = useState('');
   const choose = (next: boolean) => {
     setSoundOn(next);
     notify();
@@ -37,10 +38,11 @@ export default function SoundSwitch({ labels }: { labels: Labels }) {
       </div>
       {on && (
         <>
-          <button type="button" onClick={() => { unlockAudio(); sounds.finish(); }}
+          <button type="button" onClick={() => { void testSound().then(setStatus); }}
             className="mt-2 h-11 w-full rounded-xl border border-line-2 text-sm font-bold text-paper hover:border-line-3">
             ♪ {labels.test}
           </button>
+          {status && <p className="num mt-1.5 text-center text-[11px] text-muted" dir="ltr">{status}</p>}
           <p className="mt-2 text-xs leading-normal text-muted">{labels.hint}</p>
           {canSilent && (
             <div className="mt-4">
