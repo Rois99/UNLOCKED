@@ -99,6 +99,13 @@ export default async function TodayPlanPage() {
           <h2 className="text-lg font-black">{s.names[current.variant]}</h2>
           <span className="text-xs text-muted">{p.exercises(current.rows.length)} · {p.minutes(minutesOf(current))}</span>
         </div>
+        {'day' in current && current.day && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-soft">
+            <span className="rounded-md bg-ember px-1.5 py-0.5 text-[11px] font-extrabold text-ink">{s.split.days[current.day]}</span>
+            {s.split.dayNote}
+            <Link href="/style" className="font-bold text-ember-2">{s.split.names[current.splitPref]}</Link>
+          </p>
+        )}
         {current.explanation && <p className="mt-1 text-xs leading-normal text-soft">{current.explanation}</p>}
         {current.rows.some((r) => r.weight != null) && (
           <p className="mt-1.5 text-xs leading-normal text-muted">

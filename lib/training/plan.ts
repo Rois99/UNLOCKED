@@ -24,6 +24,7 @@ import {
 import { loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
 import { bodyWeight, estimateStrength, estimateWeight, ownedFor, snapDown, stepWeight, type Strength } from '@/lib/training/loads';
 import { bestSets } from '@/lib/training/history';
+import { cycleFor, dayFor, dayPatterns, extraAccessorySlots, goalRole, patternOf, resolveSplit, setsForRole, type DayRole, type DayType, type Pattern } from '@/lib/training/split';
 import type { BodyArea, Exercise, ExerciseCategory, ExerciseRole, Feedback, GoalAccessory, PoolEntry, ProgressionStage, UserGoal } from '@/types';
 
 export type FitContext = { equipment: string[] | null; frozen: BodyArea[] };
@@ -279,7 +280,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   const meta = {
     bodyKg: body.kg, bodyKnown: body.known,
     ownedListed: fit.inventory.dumbbells.length + fit.inventory.kettlebells.length > 0,
-    variant, defaultStyle, weightsHere, bodyGoal: prefs.bodyGoal, tabataAvailable, v2: content.v2,
+    variant, defaultStyle, weightsHere, splitPref: prefs.split, bodyGoal: prefs.bodyGoal, tabataAvailable, v2: content.v2,
     tabataDoneThisWeek: tabataWeek.count, prefsReady: prefs.ready,
   };
 
@@ -335,9 +336,23 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     const pick = pickStage(goal, content.stages, content.exById, fit.ctx);
     return pick ? [{ goal, ...pick, resting: rest.has(pick.exercise.primary_muscle) }] : [];
   });
-  let picks = allPicks.filter((p) => todayKeys.has(p.goal.goal_id) && !p.resting);
-  // When the rotation leaves nothing to train (all of today's goals rest), train what can be trained.
-  if (picks.length === 0) picks = allPicks.filter((p) => !p.resting);
+  // Weekly split: today's day type decides which goals are the focus (more
+  // sets, the accessories), which are short practice, and which wait.
+  const split = resolveSplit(prefs.split, planned || 3);
+  const patternOfGoal = new Map<string, Pattern>();
+  for (const s of content.stages) {
+    if (s.stage !== 1 || patternOfGoal.has(s.goal_id)) continue;
+    patternOfGoal.set(s.goal_id, patternOf(content.exById.get(s.exercise_id)?.primary_muscle));
+  }
+  const goalPattern = (id: string): Pattern => patternOfGoal.get(id) ?? 'core';
+  const cycle = cycleFor(split, active.map((g) => ({ pattern: goalPattern(g.goal_id), priority: g.priority })));
+  const day: DayType = dayFor(cycle, workoutsThisWeek);
+  const roleOf = (goalId: string): DayRole => goalRole(split, day, goalPattern(goalId));
+  let picks = allPicks.filter((p) => !p.resting && (roleOf(p.goal.goal_id) === 'focus'
+    || (roleOf(p.goal.goal_id) === 'practice' && todayKeys.has(p.goal.goal_id))));
+  // A split day with nothing of the user's (e.g. legs day, no leg goal) is
+  // trained with the accessories of that pattern; with none, fall back.
+  if (picks.length === 0 && split === 'full') picks = allPicks.filter((p) => !p.resting);
 
   const notes: string[] = [];
   for (const p of allPicks) if (p.resting) notes.push(texts.rested(exName(p.exercise)));
@@ -348,10 +363,26 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
 
   // The weights variant keeps the two highest-priority goals' main exercises; the
   // other goals are trained with weights instead (their accessories stay open).
-  const accPicks = picks;
+  // Accessories come from today's focus goals; on a day whose pattern has no
+  // goal of the user's, from the framework goals of that pattern.
+  const focusGoals: { goalId: string; stage: number; priority: number }[] = allPicks.filter((p) => !p.resting && roleOf(p.goal.goal_id) === 'focus')
+    .map((p) => ({ goalId: p.goal.goal_id, stage: p.goal.current_stage, priority: p.goal.priority }));
+  for (const pat of dayPatterns(day)) {
+    if (focusGoals.some((g) => goalPattern(g.goalId) === pat)) continue;
+    for (const id of patternOfGoal.keys()) {
+      if (goalPattern(id) === pat && !active.some((g) => g.goal_id === id)) focusGoals.push({ goalId: id, stage: 1, priority: 9 });
+    }
+  }
+  const accGoals = focusGoals.length > 0 ? focusGoals : picks.map((p) => ({ goalId: p.goal.goal_id, stage: p.goal.current_stage, priority: p.goal.priority }));
+  // The weights variant keeps the focus goals' main exercises (two at most);
+  // the rest of the day is trained with weights.
   const weightsFit = [...content.exById.values()].some((e) => e.category === 'gym' && fits(e, fit.ctx));
-  if (style === 'gym' && weightsFit && picks.length > 2) picks = [...picks].sort((a, b) => a.goal.priority - b.goal.priority).slice(0, 2);
-  const droppedMains = accPicks.length - picks.length;
+  const before = picks.length;
+  if (style === 'gym' && weightsFit) {
+    const focus = picks.filter((p) => roleOf(p.goal.goal_id) === 'focus').sort((a, b) => a.goal.priority - b.goal.priority);
+    picks = (focus.length > 0 ? focus : picks).slice(0, 2);
+  }
+  const droppedMains = before - picks.length;
 
   const lasts = await lastPerformances(userId, picks.map((p) => p.exercise.id));
   const lastFinished = history.length > 0 ? history[history.length - 1].finishedAt : null;
@@ -378,8 +409,9 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
       baseline,
       stage: pick.stage, isTop,
     });
-    let sets = plannedSets(pick.stage.sets, last?.hardInARow ?? 0);
-    if (sets < pick.stage.sets) notes.push(texts.fewerSets(exName(pick.exercise)));
+    const roleSets = setsForRole(pick.stage.sets, roleOf(pick.goal.goal_id) === 'practice' ? 'practice' : 'focus');
+    let sets = plannedSets(roleSets, last?.hardInARow ?? 0);
+    if (sets < roleSets) notes.push(texts.fewerSets(exName(pick.exercise)));
     if (longBreak) sets = shortSets(sets);
     if (pick.lowered) notes.push(texts.lowerStage(exName(pick.exercise)));
     // Past the last stage's maximum the range shown in the workout grows with the plan.
@@ -397,9 +429,10 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   // Gaining mass in the mixed style leans on the weights, like the gym style.
   const accessoryStyle: Style = rules.preferLoaded && style === 'mixed' ? 'gym' : style;
   let gymWanted = false, gymFound = false;
-  const options = accPicks.flatMap((p) => {
-    const main = rows.find((r) => r.goalId === p.goal.goal_id);
-    const open = openAccessories(p.goal.goal_id, p.goal.current_stage, main?.planned ?? null, content.accessories, content.exById, fit.ctx)
+  const options = accGoals.flatMap((p) => {
+    const main = rows.find((r) => r.goalId === p.goalId);
+    const own = active.some((g) => g.goal_id === p.goalId);
+    const open = openAccessories(p.goalId, p.stage, own ? main?.planned ?? null : undefined, content.accessories, content.exById, fit.ctx)
       .filter((a) => !mainIds.has(a.exercise_id) && !rest.has(content.exById.get(a.exercise_id)!.primary_muscle))
       .map((a) => ({ ...a, category: content.exById.get(a.exercise_id)!.category ?? 'calisthenics' }));
     if (style !== 'calisthenics') {
@@ -417,8 +450,9 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   });
   if (gymWanted && !gymFound && st) notes.push(st.gymNoEquipment);
   // The gym variant fits one more accessory: that is where the weights are.
-  const budget = accessoryBudget(week.minutes) + (style === 'gym' && gymFound ? 1 + droppedMains : 0);
-  const picked = pickAccessories(accPicks.map((p) => p.goal.goal_id), options, budget, setsByMuscle);
+  const budget = accessoryBudget(week.minutes) + extraAccessorySlots(split, rows.length) + (style === 'gym' && gymFound ? 1 + droppedMains : 0);
+  const accOrder = [...accGoals].sort((a, b) => a.priority - b.priority).map((g) => g.goalId);
+  const picked = pickAccessories(accOrder, options, budget, setsByMuscle);
   // Options come out sorted (least recently done first), so the swap takes the best of the other kind.
   const sorted = [...options].sort((a, b) => (a.lastDoneAt ?? -1) - (b.lastDoneAt ?? -1) || a.sortOrder - b.sortOrder);
   const chosen = accessoryStyle === 'mixed'
@@ -495,7 +529,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   const explanation = notes.length > 0 ? notes.join(' ') : (history.length > 0 ? texts.keep : texts.first);
   return {
     rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen,
-    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak, ...meta,
+    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak, ...meta, split, day, cycle,
   };
 }
 

@@ -9,11 +9,14 @@ import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isoDate } from '@/lib/training/history';
 import { weekStart } from '@/lib/progress';
+import { isSplit, type Split } from '@/lib/training/split';
 import { isBodyGoal, isStyle, parseVariantCookie, type BodyGoal, type Style, type Variant } from '@/lib/training/styles';
 
 export type Prefs = {
   style: Style;
   bodyGoal: BodyGoal | null;
+  /** How the week is split (auto = by the number of training days). */
+  split: Split;
   /** A row was saved (the user chose a style at least once). */
   saved: boolean;
   /** The training_prefs table exists (the styles migration has run). */
@@ -21,11 +24,12 @@ export type Prefs = {
 };
 
 export const loadPrefs = cache(async (userId: string): Promise<Prefs> => {
-  const { data, error } = await supabaseAdmin.from('training_prefs').select('style, body_goal').eq('user_id', userId).maybeSingle();
-  if (error) return { style: 'calisthenics', bodyGoal: null, saved: false, ready: false };
+  const { data, error } = await supabaseAdmin.from('training_prefs').select('*').eq('user_id', userId).maybeSingle();
+  if (error) return { style: 'calisthenics', bodyGoal: null, split: 'auto', saved: false, ready: false };
   return {
     style: isStyle(data?.style) ? data.style : 'calisthenics',
     bodyGoal: isBodyGoal(data?.body_goal) ? data.body_goal : null,
+    split: isSplit(data?.split) ? data.split : 'auto',
     saved: Boolean(data),
     ready: true,
   };

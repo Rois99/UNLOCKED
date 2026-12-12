@@ -6,20 +6,23 @@ import { savePrefs } from './actions';
 
 type Option = { key: string; name: string; blurb: string };
 
-export default function StyleForm({ styles, future, goals, style, goal, texts, disabled }: {
-  styles: Option[]; future: Option[]; goals: Option[]; style: string; goal: string | null;
+export default function StyleForm({ styles, future, goals, splits, style, goal, split, splitTexts, texts, disabled }: {
+  styles: Option[]; future: Option[]; goals: Option[]; splits: (Option & { tag?: string })[]; style: string; goal: string | null; split: string;
+  splitTexts: { title: string; sub: string; yours: string; warn: string | null };
   texts: { styleTitle: string; goalTitle: string; goalSub: string; soon: string; save: string; saved: string; weightsHint: string; failed: string };
   disabled: boolean;
 }) {
   const router = useRouter();
   const [st, setSt] = useState(style);
   const [g, setG] = useState(goal ?? 'general');
+  const [sp, setSp] = useState(split);
   const [state, setState] = useState<'idle' | 'saved' | 'failed'>('idle');
   const [pending, start] = useTransition();
   const save = () => start(async () => {
     const f = new FormData();
     f.set('style', st);
     f.set('body_goal', g);
+    f.set('split', sp);
     const r = await savePrefs(f);
     setState(r.ok ? 'saved' : 'failed');
     if (r.ok) router.refresh();
@@ -58,6 +61,23 @@ export default function StyleForm({ styles, future, goals, style, goal, texts, d
             </button>
           ))}
         </div>
+      </section>
+
+      <section>
+        <h2 className="text-sm font-extrabold">{splitTexts.title}</h2>
+        <p className="mt-0.5 text-xs text-muted">{splitTexts.sub}</p>
+        <div className="mt-2 space-y-2">
+          {splits.map((o) => (
+            <button key={o.key} type="button" aria-pressed={sp === o.key} onClick={() => { setSp(o.key); setState('idle'); }} className={card(sp === o.key)}>
+              <span className="flex items-center gap-2 text-[15px] font-black">{o.name}
+                {o.tag && <span className="rounded-md bg-ember px-1.5 py-0.5 text-[10px] font-extrabold text-ink">{o.tag}</span>}
+              </span>
+              <span className="mt-0.5 text-xs text-soft">{o.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[11px] text-muted">{splitTexts.yours}</p>
+        {splitTexts.warn && sp === 'ppl' && <p className="mt-1 text-[11px] font-bold text-ember-soft">{splitTexts.warn}</p>}
       </section>
 
       <button type="button" disabled={pending || disabled} onClick={save}
