@@ -3,6 +3,7 @@ import { Heebo, IBM_Plex_Mono } from 'next/font/google';
 import { getLocale } from '@/lib/i18n/server';
 import './globals.css';
 import BottomNav from '@/components/app/BottomNav';
+import AudioUnlock from '@/components/app/AudioUnlock';
 import { dictionaries } from '@/lib/i18n/dictionaries';
 
 // One family for both languages (the design is set in Heebo), plus a mono
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={locale} dir={locale === 'he' ? 'rtl' : 'ltr'}>
       <body className={`${heebo.variable} ${plexMono.variable}`}>
+        <AudioUnlock />
         {children}
         <BottomNav nav={dictionaries[locale].nav} />
       </body>

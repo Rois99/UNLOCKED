@@ -25,6 +25,8 @@ export default function SlideToStart({ action, label, opened, aria, hidden }: {
   const [drag, setDrag] = useState(false);
   // Where the finger grabbed the knob (track position minus the knob's position).
   const grab = useRef(0);
+  // Highest quarter of the track reached in this drag (one rising note per quarter).
+  const step = useRef(0);
   const [open, setOpen] = useState(false);
   const [width, setWidth] = useState(322);
   useEffect(() => {
@@ -46,7 +48,7 @@ export default function SlideToStart({ action, label, opened, aria, hidden }: {
   const unlock = () => {
     if (open) return;
     setOpen(true); setDrag(false); setX(max());
-    sounds.go();
+    sounds.ignite();
     setTimeout(() => form.current?.requestSubmit(), 380);
   };
 
@@ -66,10 +68,17 @@ export default function SlideToStart({ action, label, opened, aria, hidden }: {
           if (f < x + PAD - 8 || f > x + PAD + KNOB + 8) return;
           try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
           grab.current = f - x;
+          step.current = 0;
           setDrag(true);
         }}
-        onPointerMove={(e) => { if (drag) setX(clamp(fromStart(e.clientX) - grab.current)); }}
-        onPointerUp={() => { if (!drag) return; if (x > max() * 0.82) unlock(); else { setDrag(false); setX(0); } }}
+        onPointerMove={(e) => {
+          if (!drag) return;
+          const nx = clamp(fromStart(e.clientX) - grab.current);
+          setX(nx);
+          const q = Math.min(3, Math.floor((nx / max()) * 4));
+          if (q > step.current) { step.current = q; sounds.slide(q); }
+        }}
+        onPointerUp={() => { if (!drag) return; if (x > max() * 0.82) unlock(); else { setDrag(false); setX(0); if (step.current > 0) sounds.back(); } }}
         onPointerCancel={() => { setDrag(false); setX(0); }}
         onKeyDown={(e) => { if (['Enter', ' ', 'ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); unlock(); } }}
         className="relative mt-3.5 h-16 cursor-grab touch-none select-none overflow-hidden rounded-[32px] border-[1.5px] border-[#3A2414] bg-ink outline-none focus-visible:ring-2 focus-visible:ring-ember"

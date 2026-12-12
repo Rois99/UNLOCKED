@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { sounds } from '@/lib/sound';
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser';
 import { confirmProofUpload, startProofUpload } from '@/app/trophy/actions';
 
@@ -36,6 +37,7 @@ export default function ProofUpload({ skillId, labels, unlock = false, doneHref 
       return;
     }
     setState('done');
+    sounds.sent();
     startTransition(() => (doneHref ? router.push(doneHref) : router.refresh()));
   };
 

@@ -52,7 +52,7 @@ export default async function TrophyPage({ params, searchParams }: {
         {!isNew && <header className="px-[18px] pt-2.5"><BackLink href="/profile">{t.nav.profile}</BackLink></header>}
 
         <section className={`relative px-[18px] text-center ${isNew ? 'pt-9' : 'pt-3'}`}>
-          {isNew && <Celebrate sound="best" count={50} seed={11} />}
+          {isNew && <Celebrate sound="trophy" count={50} seed={11} />}
           <svg className={`mx-auto block ${isNew ? 'pop' : ''}`} width="170" height="170" viewBox="0 0 170 170" role="img" aria-label={name}>
             <circle className="shine" cx="85" cy="85" r="82" fill="none" stroke="#E2B55A" strokeWidth="1" />
             <circle cx="85" cy="85" r="72" fill="none" stroke="#3A3020" strokeWidth="6" />

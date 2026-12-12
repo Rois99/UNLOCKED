@@ -316,7 +316,7 @@ export default async function TodayPage() {
                   return (
                     <form key={p.id} action={pickPlace} className="flex-none">
                       <input type="hidden" name="place" value={p.id} />
-                      <button type="submit" aria-pressed={on} disabled={on}
+                      <button data-sound="select" type="submit" aria-pressed={on} disabled={on}
                         className={`press h-9 rounded-full border px-3.5 text-[13px] font-bold ${on ? 'border-ember bg-ember-bg text-paper' : 'border-line-2 text-soft hover:border-line-3'}`}>
                         {p.name}
                       </button>

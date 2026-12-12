@@ -63,9 +63,15 @@ export const funEn = {
   },
   sound: {
     title: 'Sound',
-    body:  'Small sounds when you save a set, finish resting and finish a workout.',
+    body:  'Small sounds when you save a set, finish resting, start and finish a workout, and on some buttons.',
     on:    'On',
     off:   'Off',
+    test:  'Play a test sound',
+    silentTitle: 'Also when the phone is on silent',
+    silentBody:  'iPhone mutes web sounds in silent mode. With this on they play anyway, but music from other apps pauses for a moment while a sound plays.',
+    silentOn:  'Yes',
+    silentOff: 'No',
+    hint: 'Hear nothing? Turn silent mode off (the switch on the side, or Control Center) and turn the volume up while the app is open.',
   },
 };
 
@@ -129,8 +135,14 @@ export const funHe: typeof funEn = {
   },
   sound: {
     title: 'צלילים',
-    body:  'צלילים קטנים כששומרים סט, כשהמנוחה נגמרת וכשמסיימים אימון.',
+    body:  'צלילים קטנים כששומרים סט, כשהמנוחה נגמרת, כשמתחילים ומסיימים אימון, ובחלק מהכפתורים.',
     on:    'פועל',
     off:   'כבוי',
+    test:  'להשמיע צליל בדיקה',
+    silentTitle: 'גם כשהטלפון על שקט',
+    silentBody:  'אייפון משתיק צלילים של אתרים במצב שקט. כשזה פועל הם נשמעים בכל זאת, אבל מוזיקה מאפליקציות אחרות נעצרת לרגע כשיש צליל.',
+    silentOn:  'כן',
+    silentOff: 'לא',
+    hint: 'לא שומע? כבה את מצב שקט (המתג בצד או מרכז הבקרה) והגבר את עוצמת הקול כשהאפליקציה פתוחה.',
   },
 };

@@ -300,7 +300,7 @@ export default async function SettingsPage() {
       <section className={card}>
         <h2 className="text-base font-extrabold">{t.sound.title}</h2>
         <p className="mt-0.5 text-xs text-muted">{t.sound.body}</p>
-        <SoundSwitch labels={{ on: t.sound.on, off: t.sound.off }} />
+        <SoundSwitch labels={t.sound} />
       </section>
 
       <form action={signOut} className="mx-[18px] mt-6">

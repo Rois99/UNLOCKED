@@ -128,7 +128,7 @@ function ShopRow({ title, body, children, afford }: { title: string; body: strin
 
 function BuyButton({ price, disabled }: { price: number; disabled: boolean }) {
   return (
-    <button disabled={disabled} className="flex h-10 items-center gap-1 rounded-xl bg-ember px-3 text-[13px] font-black text-ink disabled:bg-raised disabled:text-muted">
+    <button data-sound="spend" disabled={disabled} className="flex h-10 items-center gap-1 rounded-xl bg-ember px-3 text-[13px] font-black text-ink disabled:bg-raised disabled:text-muted">
       <EmberCoinIcon size={14} />{price}
     </button>
   );

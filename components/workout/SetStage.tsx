@@ -42,7 +42,7 @@ function SetStage({ demo, name, chips, locale, d, height = 330, target, seconds 
   }, [seconds, stopped, goal, slow]);
   const chimed = useRef(false);
   useEffect(() => {
-    if (reached && !chimed.current) { chimed.current = true; sounds.rest(); }
+    if (reached && !chimed.current) { chimed.current = true; sounds.reached(); }
     if (!reached) chimed.current = false;
   }, [reached]);
   const again = () => { setCount(0); setRound((r) => r + 1); setTouched(true); };

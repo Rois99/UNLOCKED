@@ -44,7 +44,7 @@ export default function LanguageSwitch({ userId, current, labels }: Props) {
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2" role="radiogroup">
         {(['he', 'en'] as const).map((l) => (
-          <button
+          <button data-sound="select"
             key={l}
             type="button"
             role="radio"

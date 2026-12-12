@@ -67,7 +67,7 @@ export function SetDone({ saved, d, onNext, nextLabel }: { saved: Saved; d: Dict
   const prev = e.lastBest;
   const max = Math.max(saved.value, prev ?? 0, 1);
 
-  useEffect(() => { if (!record) sounds.set(); }, [record]);
+  useEffect(() => { if (!record) sounds.set(saved.setNumber); }, [record, saved.setNumber]);
 
   return (
     <div className="screen-in relative flex min-h-dvh flex-col overflow-hidden px-[18px] pb-[calc(20px+env(safe-area-inset-bottom))] pt-4">
@@ -146,6 +146,12 @@ export function Rest({ after, next, nextSetNumber, endsAt, total, locale, d, onA
   useEffect(() => {
     if (left === 0 && !done.current) { done.current = true; sounds.rest(); onDone(); }
   }, [left, onDone]);
+  // The last three seconds tick, so you can get ready without looking.
+  const ticked = useRef(left);
+  useEffect(() => {
+    if (left > 0 && left <= 3 && left < ticked.current) sounds.tick();
+    ticked.current = left;
+  }, [left]);
 
   const facts = useMemo(() => {
     const list = after.guide.primary.flatMap((m) => MUSCLE_FACTS[m] ?? []);

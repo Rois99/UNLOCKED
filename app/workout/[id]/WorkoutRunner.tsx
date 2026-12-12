@@ -134,14 +134,14 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   const bumpWeight = (dir: 1 | -1) => {
     if (!nextSet || weight === null || !current) return;
     unlockAudio();
-    sounds.tap();
+    if (dir > 0) sounds.up(); else sounds.down();
     const next = Math.min(500, stepWeight(weight, dir, current.owned, current.weightStep, current.minWeight));
     setWeightEdits({ ...weightEdits, [nextSet.id]: next });
   };
   const bump = (delta: number) => {
     if (!nextSet) return;
     unlockAudio();
-    sounds.tap();
+    if (delta > 0) sounds.up(); else sounds.down();
     setEdits({ ...edits, [nextSet.id]: Math.max(0, Math.min(999, value + delta)) });
   };
 
@@ -208,6 +208,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   }, [saved, current]);
 
   const skip = (id: string) => {
+    sounds.back();
     setLocalSkipped((l) => [...l, id]);
     setPrevDone(null);
     run(() => skipExercise(id));
@@ -249,10 +250,10 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
       )}
       {sheet === 'pain' && (
         <PainSheet t={t} areas={areas} pending={pending} onClose={() => setSheet(null)}
-          onReport={(area, end) => run(async () => {
+          onReport={(area, end) => { sounds.soft(); run(async () => {
             await reportPain(workoutId, area);
             if (end) await finishWorkout(workoutId, 'pain');
-          }, () => setSheet(null))} />
+          }, () => setSheet(null)); }} />
       )}
       {sheet === 'leave' && (
         <LeaveSheet t={t} r={r} left={left} keeps={keepsIfEnded} done={setsDone} planned={setsPlanned} pending={pending} onClose={() => setSheet(null)}
@@ -458,6 +459,7 @@ export function Sheet({ title, children, onClose }: { title: string; children: R
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  useEffect(() => { sounds.open(); }, []);
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title}
@@ -474,7 +476,7 @@ export function Sheet({ title, children, onClose }: { title: string; children: R
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active}
+    <button type="button" onClick={onClick} aria-pressed={active} data-sound="select"
       className={`min-h-10 rounded-[10px] border px-3 text-[13px] ${
         active ? 'border-paper bg-paper font-extrabold text-ink' : 'border-line-2 text-soft hover:border-line-3'}`}>
       {children}

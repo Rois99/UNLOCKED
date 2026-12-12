@@ -46,7 +46,7 @@ export default async function PartnerPage({ searchParams }: { searchParams: Prom
             <p className="mt-1 text-xs leading-normal text-ember-soft">{p2.incomingBody} {pt.privacy}</p>
             <div className="mt-4 flex gap-2">
               <form action={acceptInvite} className="flex-1">
-                <button className="h-12 w-full rounded-xl bg-ember font-black text-ink">{p2.accept}</button>
+                <button data-sound="go" className="h-12 w-full rounded-xl bg-ember font-black text-ink">{p2.accept}</button>
               </form>
               <form action={dismissInvite}>
                 <button className="h-12 rounded-xl border border-line-2 px-4 text-sm text-soft">{p2.notNow}</button>
@@ -68,7 +68,7 @@ export default async function PartnerPage({ searchParams }: { searchParams: Prom
             <div className="mt-4 flex gap-2">
               {!partner.iInvited && (
                 <form action={acceptPartner} className="flex-1">
-                  <button className="h-12 w-full rounded-xl bg-ember font-black text-ink">{pt.accept}</button>
+                  <button data-sound="go" className="h-12 w-full rounded-xl bg-ember font-black text-ink">{pt.accept}</button>
                 </form>
               )}
               <form action={endPartner} className="flex-1">
@@ -140,7 +140,7 @@ async function Active({ userId, myName, partner, pt, p2 }: {
         </div>
         {theyLeft > 0 && (
           <form action={nudgePartner}>
-            <button disabled={!!sent} className="mt-2.5 flex h-[46px] w-full items-center justify-center rounded-xl bg-ember text-[15px] font-black text-ink disabled:opacity-60">
+            <button data-sound="sent" disabled={!!sent} className="mt-2.5 flex h-[46px] w-full items-center justify-center rounded-xl bg-ember text-[15px] font-black text-ink disabled:opacity-60">
               {sent ? pt.nudged : pt.nudge(them)}
             </button>
           </form>

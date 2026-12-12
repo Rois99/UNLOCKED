@@ -134,7 +134,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                 <span className="text-sm text-paper">{q}</span>
                 <div className="flex shrink-0 gap-1.5">
                   {([true, false] as const).map((v) => (
-                    <button
+                    <button data-sound="select"
                       key={String(v)}
                       type="button"
                       onClick={() => setAnswers(answers.map((a, k) => (k === i ? v : a)))}
@@ -209,7 +209,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
 
                 <div className="grid grid-cols-2 gap-2">
                   {(['trophy', 'personal'] as const).map((k) => (
-                    <button
+                    <button data-sound="select"
                       key={k}
                       type="button"
                       disabled={k === 'trophy' && g.trophies.length === 0}
@@ -251,7 +251,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
           {choices.length < 4 && (
             <div className="grid grid-cols-2 gap-2">
               {goals.filter((g) => !choices.some((c) => c.goalId === g.id)).map((g) => (
-                <button
+                <button data-sound="select"
                   key={g.id}
                   type="button"
                   onClick={() => setChoices([...choices, { goalId: g.id, kind: g.trophies.length > 0 ? 'trophy' : 'personal' }])}
@@ -273,7 +273,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
             <p className="text-sm text-soft">{t.daysQ}</p>
             <div className="grid grid-cols-7 gap-1.5">
               {weekdays.map((d, i) => (
-                <button
+                <button data-sound="select"
                   key={i}
                   type="button"
                   onClick={() => setDays(toggle(days, i))}
@@ -347,7 +347,7 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
                         onChange={(e) => setChecks({ ...checks, [g.id]: { ...cur, value: e.target.value } })}
                         className="w-24 rounded-lg border border-line-2 bg-ink/60 px-2 py-2 text-center text-paper focus:border-ember/60 focus:outline-none"
                       />
-                      <button
+                      <button data-sound="go"
                         type="button"
                         disabled={cur.value === ''}
                         onClick={() => answerCheck(g, Number(cur.value))}
@@ -371,12 +371,12 @@ export default function OnboardingFlow({ goals, locale, equipment, areas, weekda
 
       <div className="flex gap-2">
         {step > 0 && (
-          <button type="button" onClick={() => { setError(null); setStep(step - 1); }}
+          <button data-sound="back" type="button" onClick={() => { setError(null); setStep(step - 1); }}
             className="rounded-xl border border-line-2 px-5 py-3 text-sm font-semibold text-soft">
             {t.back}
           </button>
         )}
-        <button
+        <button data-sound="open"
           type="button"
           disabled={pending}
           onClick={next}
@@ -395,7 +395,7 @@ function Title({ children }: { children: React.ReactNode }) {
 
 function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
+    <button data-sound="select"
       type="button"
       onClick={onClick}
       className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${

@@ -38,7 +38,7 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
         <h2 className="text-sm font-extrabold">{texts.styleTitle}</h2>
         <div className="mt-2 space-y-2">
           {styles.map((o) => (
-            <button key={o.key} type="button" aria-pressed={st === o.key} onClick={() => { setSt(o.key); setState('idle'); }} className={card(st === o.key)}>
+            <button data-sound="select" key={o.key} type="button" aria-pressed={st === o.key} onClick={() => { setSt(o.key); setState('idle'); }} className={card(st === o.key)}>
               <span className="text-[15px] font-black">{o.name}</span>
               <span className="mt-0.5 text-xs text-soft">{o.blurb}</span>
             </button>
@@ -58,7 +58,7 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
         <p className="mt-0.5 text-xs text-muted">{texts.goalSub}</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {goals.map((o) => (
-            <button key={o.key} type="button" aria-pressed={g === o.key} onClick={() => { setG(o.key); setState('idle'); }} className={card(g === o.key)}>
+            <button data-sound="select" key={o.key} type="button" aria-pressed={g === o.key} onClick={() => { setG(o.key); setState('idle'); }} className={card(g === o.key)}>
               <span className="text-[15px] font-black">{o.name}</span>
               <span className="mt-0.5 text-[11px] leading-snug text-soft">{o.blurb}</span>
             </button>
@@ -71,7 +71,7 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
         <p className="mt-0.5 text-xs text-muted">{splitTexts.sub}</p>
         <div className="mt-2 space-y-2">
           {splits.map((o) => (
-            <button key={o.key} type="button" aria-pressed={sp === o.key} onClick={() => { setSp(o.key); setState('idle'); }} className={card(sp === o.key)}>
+            <button data-sound="select" key={o.key} type="button" aria-pressed={sp === o.key} onClick={() => { setSp(o.key); setState('idle'); }} className={card(sp === o.key)}>
               <span className="flex items-center gap-2 text-[15px] font-black">{o.name}
                 {o.tag && <span className="rounded-md bg-ember px-1.5 py-0.5 text-[10px] font-extrabold text-ink">{o.tag}</span>}
               </span>
@@ -88,7 +88,7 @@ export default function StyleForm({ styles, future, goals, splits, style, goal, 
         <p className="mt-0.5 text-xs text-muted">{levelTexts.sub}</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {levels.map((o) => (
-            <button key={o.key} type="button" aria-pressed={lv === o.key} onClick={() => { setLv(o.key); setState('idle'); }} className={card(lv === o.key)}>
+            <button data-sound="select" key={o.key} type="button" aria-pressed={lv === o.key} onClick={() => { setLv(o.key); setState('idle'); }} className={card(lv === o.key)}>
               <span className="text-[15px] font-black">{o.name}</span>
               <span className="mt-0.5 text-[11px] leading-snug text-soft">{o.blurb}</span>
             </button>
