@@ -369,9 +369,6 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   const notes: string[] = [];
   for (const p of allPicks) if (p.resting) notes.push(texts.rested(exName(p.exercise)));
   const trainable = allPicks.filter((p) => !p.resting).length;
-  if (picks.length > 0 && picks.length < trainable) {
-    notes.push(texts.rotation(picks.map((p) => exName(p.exercise)).join(', ')));
-  }
 
   // The weights variant keeps the two highest-priority goals' main exercises; the
   // other goals are trained with weights instead (their accessories stay open).
@@ -398,6 +395,12 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     picks = (focus.length > 0 ? focus : picks).slice(0, 2);
   }
   const droppedMains = before - picks.length;
+  // Named after the weights variant's cut, so it only lists what is in the workout.
+  if (picks.length > 0 && picks.length < trainable) {
+    // Only the focus goals: the short practice ones are not what the day is about.
+    const focusNames = picks.filter((p) => roleOf(p.goal.goal_id) === 'focus');
+    notes.push(texts.rotation((focusNames.length > 0 ? focusNames : picks).map((p) => exName(p.exercise)).join(', ')));
+  }
 
   const lasts = await lastPerformances(userId, picks.map((p) => p.exercise.id));
   const lastFinished = history.length > 0 ? history[history.length - 1].finishedAt : null;
