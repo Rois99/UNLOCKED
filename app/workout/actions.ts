@@ -10,6 +10,8 @@ import {
   applyProgression, closeStaleWorkouts, createWorkout, fits, insertExercise, loadContent, lastPerformances, loadFitContext, openAccessories,
 } from '@/lib/training/plan';
 import { todaysLocation } from '@/lib/training/location';
+import { todaysVariant } from '@/lib/training/prefs';
+import { isVariant } from '@/lib/training/styles';
 import { accessoryValue } from '@/lib/training/rules';
 import type { BodyArea, EndReason, Feedback, SwapReason } from '@/types';
 
@@ -57,14 +59,20 @@ export async function startWorkout(formData?: FormData) {
 
   const { locale, t } = await getI18n();
   const short = formData?.get('short') === '1';
-  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), { short, locationId: await todaysLocation(user.id), language: locale === 'he' ? 'he' : 'en' });
+  // The workout picked on the preview, else today's pick, else the default style.
+  const asked = formData?.get('variant');
+  const variant = isVariant(asked) ? asked : await todaysVariant();
+  const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), {
+    short, locationId: await todaysLocation(user.id), language: locale === 'he' ? 'he' : 'en', variant, styleTexts: t.styles.plan,
+  });
   redirect(`/workout/${id}`);
 }
 
 /** Saves the actual value of one set; marks the exercise done when every set is logged. */
-export async function logSet(setId: string, value: number) {
+export async function logSet(setId: string, value: number, weight?: number | null) {
   const user = await requireUser();
   if (!Number.isInteger(value) || value < 0 || value > 999) throw new Error('Invalid value');
+  if (weight != null && (!Number.isFinite(weight) || weight < 0 || weight > 999)) throw new Error('Invalid weight');
 
   const { data: set } = await supabaseAdmin
     .from('workout_sets')
@@ -74,7 +82,11 @@ export async function logSet(setId: string, value: number) {
     .maybeSingle();
   if (!set) throw new Error('Set not found');
 
-  await supabaseAdmin.from('workout_sets').update({ actual_value: value, logged_at: new Date().toISOString() }).eq('id', setId);
+  await supabaseAdmin.from('workout_sets').update({
+    actual_value: value, logged_at: new Date().toISOString(),
+    // Only weighted sets send a weight, and those exist only after the styles migration.
+    ...(weight != null ? { actual_weight: Math.round(weight * 10) / 10 } : {}),
+  }).eq('id', setId);
 
   const { data: sets } = await supabaseAdmin.from('workout_sets').select('actual_value').eq('workout_exercise_id', set.workout_exercise_id);
   if ((sets ?? []).every((s) => s.actual_value !== null)) {
@@ -99,12 +111,27 @@ export async function swapExercise(weId: string, reason: SwapReason, newExercise
   if (!REASONS.includes(reason)) throw new Error('Invalid reason');
   const we = await ownExercise(user.id, weId);
 
-  const [{ stages, exById, accessories }, fit, { data: goal }] = await Promise.all([
+  const [{ stages, exById, accessories, pools }, fit, { data: goal }] = await Promise.all([
     loadContent(),
     loadFitContext(user.id, (we.workouts as { location_id: string | null }).location_id),
     supabaseAdmin.from('user_goals').select('current_stage').eq('user_id', user.id).eq('goal_id', we.goal_id).is('archived_at', null).maybeSingle(),
   ]);
   const ex = exById.get(newExerciseId);
+
+  // A Tabata block or a general-goal extra swaps within its own pool.
+  if (we.role === 'tabata' || we.role === 'extra') {
+    const poolName = we.role === 'tabata' ? 'tabata' : pools.find((p) => p.pool !== 'tabata' && p.exercise_id === we.exercise_id)?.pool;
+    const entry = pools.find((p) => p.pool === poolName && p.exercise_id === newExerciseId);
+    if (!entry || !ex || !fits(ex, fit.ctx)) throw new Error('Not an allowed alternative');
+    const stage = we.role === 'tabata'
+      ? { sets: we.planned_sets, target_min: we.target_min, target_max: we.target_max, rest_seconds: we.rest_seconds }
+      : { sets: we.planned_sets, target_min: entry.target_min, target_max: entry.target_max, rest_seconds: we.rest_seconds };
+    await supabaseAdmin.from('workout_exercises').update({ status: 'swapped', swap_reason: reason }).eq('id', weId);
+    await insertExercise(we.workout_id, we.position + 1, newExerciseId, null, stage, stage.target_min, weId, we.role,
+      ex.loaded ? ex.start_weight ?? null : null);
+    revalidatePath('/workout');
+    return;
+  }
 
   // An accessory swaps for another accessory of the same goal.
   if (we.role === 'accessory') {
@@ -127,7 +154,10 @@ export async function swapExercise(weId: string, reason: SwapReason, newExercise
       scale: acc.scale, range: acc,
     });
     await supabaseAdmin.from('workout_exercises').update({ status: 'swapped', swap_reason: reason }).eq('id', weId);
-    await insertExercise(we.workout_id, we.position + 1, newExerciseId, we.goal_id, acc, planned, weId, 'accessory');
+    // A weighted alternative starts from its last weight, or its start weight.
+    const lastW = await lastPerformances(user.id, [newExerciseId], we.workout_id, true).catch(() => new Map());
+    const weight = ex?.loaded ? lastW.get(newExerciseId)?.weight ?? ex.start_weight ?? null : null;
+    await insertExercise(we.workout_id, we.position + 1, newExerciseId, we.goal_id, acc, planned, weId, 'accessory', weight);
     revalidatePath('/workout');
     return;
   }

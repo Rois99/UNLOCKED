@@ -6,6 +6,7 @@
 import { screensEn, screensHe } from './screens';
 import { flowEn, flowHe } from './flow';
 import { todayCardEn, todayCardHe } from './todayCard';
+import { stylesEn, stylesHe } from './styles';
 import { featuresEn, featuresHe } from './features';
 import { funEn, funHe } from './fun';
 import { landingEn, landingHe } from './landing';
@@ -39,7 +40,7 @@ const en = {
     openWorkout:    'You have an open workout. Everything you logged is saved.',
   },
 
-  equipment: { pull_up_bar: 'Pull-up bar', parallel_bars: 'Parallel bars', band: 'Resistance band', bench: 'Bench or chair', rings: 'Rings' } as Record<string, string>,
+  equipment: { pull_up_bar: 'Pull-up bar', parallel_bars: 'Parallel bars', band: 'Resistance band', bench: 'Bench or chair', rings: 'Rings', dumbbells: 'Dumbbells', barbell: 'Barbell and plates', kettlebell: 'Kettlebell', gym: 'Full gym' } as Record<string, string>,
   areas: { shoulder: 'Shoulder', elbow: 'Elbow', wrist: 'Wrist', lower_back: 'Lower back', hip: 'Hip', knee: 'Knee', ankle: 'Ankle', neck: 'Neck' } as Record<string, string>,
 
   register: {
@@ -291,6 +292,7 @@ const en = {
   ...landingEn,
   ...flowEn,
   ...todayCardEn,
+  ...stylesEn,
 };
 
 export type Dictionary = typeof en;
@@ -321,7 +323,7 @@ const he: Dictionary = {
     openWorkout:    'יש לך אימון פתוח. כל מה שדיווחת נשמר.',
   },
 
-  equipment: { pull_up_bar: 'מוט מתח', parallel_bars: 'מקבילים', band: 'גומייה', bench: 'ספסל או כיסא', rings: 'טבעות' },
+  equipment: { pull_up_bar: 'מוט מתח', parallel_bars: 'מקבילים', band: 'גומייה', bench: 'ספסל או כיסא', rings: 'טבעות', dumbbells: 'משקולות יד', barbell: 'מוט ומשקולות', kettlebell: 'קטלבל', gym: 'חדר כושר מלא' },
   areas: { shoulder: 'כתף', elbow: 'מרפק', wrist: 'שורש כף יד', lower_back: 'גב תחתון', hip: 'ירך', knee: 'ברך', ankle: 'קרסול', neck: 'צוואר' },
 
   register: {
@@ -573,6 +575,7 @@ const he: Dictionary = {
   ...landingHe,
   ...flowHe,
   ...todayCardHe,
+  ...stylesHe,
 };
 
 export const dictionaries: Record<Locale, Dictionary> = { en, he };

@@ -118,11 +118,13 @@ export function pickAccessories(
   goalsByPriority: string[], options: AccessoryOption[], budget: number, setsByMuscle: Map<string, number>,
 ): AccessoryOption[] {
   const load = new Map(setsByMuscle);
-  const lastOfGoal = (g: string) => Math.max(-Infinity, ...options.filter((o) => o.goal === g).map((o) => o.lastDoneAt ?? -Infinity));
+  // Never done counts as -1 (before any real time). -Infinity would make the sort compare NaN.
+  const at = (o: AccessoryOption) => o.lastDoneAt ?? -1;
+  const lastOfGoal = (g: string) => Math.max(-1, ...options.filter((o) => o.goal === g).map(at));
   const goals = [...goalsByPriority].sort((a, b) => lastOfGoal(a) - lastOfGoal(b));
   const byGoal = new Map(goals.map((g) => [g, options
     .filter((o) => o.goal === g)
-    .sort((a, b) => (a.lastDoneAt ?? -Infinity) - (b.lastDoneAt ?? -Infinity) || a.sortOrder - b.sortOrder)]));
+    .sort((a, b) => at(a) - at(b) || a.sortOrder - b.sortOrder)]));
   const picked: AccessoryOption[] = [];
   let progress = true;
   while (picked.length < budget && progress) {

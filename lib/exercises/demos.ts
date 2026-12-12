@@ -525,11 +525,29 @@ export const DEMOS: Record<string, Demo> = {
 };
 
 /**
+ * Exercises without a figure of their own yet (weights, Tabata, core) borrow
+ * the closest bodyweight movement. Placeholders until they get real demos.
+ */
+export const ALIASES: Record<string, string> = {
+  goblet_squat: 'bodyweight_squat', walking_lunge_db: 'reverse_lunge', walking_lunge: 'reverse_lunge', step_up: 'reverse_lunge',
+  db_bulgarian_split_squat: 'bulgarian_split_squat', db_hip_thrust: 'glute_bridge_single', hip_thrust: 'glute_bridge_single',
+  burpee: 'jump_squat', skater_jump: 'jump_squat', jumping_jack: 'jump_squat', high_knees: 'jump_squat',
+  mountain_climber: 'plank', hollow_hold: 'plank', side_plank: 'plank', dead_bug: 'hanging_knee_raise',
+  bicycle_crunch: 'hanging_knee_raise', lying_leg_raise: 'hanging_leg_raise',
+  dumbbell_row: 'australian_row', barbell_row: 'australian_row', reverse_fly: 'australian_row',
+  dumbbell_curl: 'chinup', hammer_curl: 'chinup', dumbbell_pullover: 'pullup',
+  dumbbell_shoulder_press: 'pike_pushup', overhead_press: 'pike_pushup', lateral_raise: 'pike_pushup',
+  overhead_triceps_extension: 'dip', close_grip_bench_press: 'diamond_pushup',
+  dumbbell_bench_press: 'pushup', incline_dumbbell_press: 'decline_pushup', dumbbell_floor_press: 'pushup',
+  dumbbell_fly: 'wide_pushup', barbell_bench_press: 'pushup',
+};
+
+/**
  * The demo for an exercise id. An exercise added to the database later still
  * gets a sensible figure: the closest family by its primary muscle and measure.
  */
 export function demoFor(id: string, fallback?: { primary?: string | null; measure?: string | null }): Demo {
-  const known = DEMOS[id];
+  const known = DEMOS[id] ?? (ALIASES[id] ? DEMOS[ALIASES[id]] : undefined);
   if (known) return known;
   const hold = fallback?.measure?.startsWith('seconds');
   switch (fallback?.primary) {

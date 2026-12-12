@@ -1,0 +1,146 @@
+import Link from 'next/link';
+import AppShell from '@/components/app/AppShell';
+import ExerciseDemo from '@/components/exercise/ExerciseDemo';
+import SlideToStart from '@/components/today/SlideToStart';
+import { requireUserId } from '@/lib/auth';
+import { getI18n } from '@/lib/i18n/server';
+import { localName } from '@/lib/i18n/dictionaries';
+import { demoFor } from '@/lib/exercises/demos';
+import { planWorkout } from '@/lib/training/plan';
+import { todaysLocation } from '@/lib/training/location';
+import { todaysVariant } from '@/lib/training/prefs';
+import { PER_HAND, STYLES, estimateMinutes, type Variant } from '@/lib/training/styles';
+import { clock } from '@/lib/time';
+import { startWorkout } from '@/app/workout/actions';
+import { pickVariant } from '../actions';
+
+export const dynamic  = 'force-dynamic';
+export const metadata = { title: 'UNLOCKED' };
+
+/**
+ * Today's workout in full before it starts, and the other workouts the app
+ * built for today: one per style (weights and mixed only where there are
+ * weights) and the week's Tabata, marked recommended. Picking one keeps it
+ * for the rest of today; the Today card follows.
+ */
+export default async function TodayPlanPage() {
+  const userId = await requireUserId();
+  const { locale, t } = await getI18n();
+  const s = t.styles, p = s.preview;
+  const [locationId, picked] = await Promise.all([todaysLocation(userId), todaysVariant()]);
+  const exName = (ex: { name: string; name_he?: string | null }) => localName(ex, locale);
+  const base = { locationId, styleTexts: s.plan };
+
+  const current = await planWorkout(userId, t.planTexts, exName, { ...base, variant: picked });
+  const offered: Variant[] = [
+    'calisthenics',
+    ...(current.weightsHere ? (['gym', 'mixed'] as const) : []),
+    ...(current.v2 ? (['tabata'] as const) : []),
+  ];
+  // Every other option, built the same way.
+  const others = await Promise.all(offered.map((v) => (v === current.variant ? current : planWorkout(userId, t.planTexts, exName, { ...base, variant: v }))));
+  const plans = new Map(offered.map((v, i) => [v, others[i]]));
+
+  const minutesOf = (plan: typeof current) => estimateMinutes(plan.rows.map((r) => ({
+    sets: r.sets, planned: r.planned, rest: r.stage.rest_seconds, measure: r.exercise.measure_type, tabata: r.role === 'tabata',
+  })));
+  const loseWeight = current.bodyGoal === 'lose_weight';
+
+  return (
+    <AppShell active="today" nav={t.nav}>
+      <header className="flex items-center gap-2 px-[18px] pt-4">
+        <Link href="/today" aria-label={p.back} className="flex size-11 items-center justify-center rounded-xl bg-surface hover:bg-raised">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden className="ltr:rotate-180"><path d="m9 6 6 6-6 6" /></svg>
+        </Link>
+        <h1 className="text-[22px] font-black">{p.title}</h1>
+      </header>
+
+      {/* ── The options ───────────────────────────────────────────── */}
+      <section className="mx-[18px] mt-4">
+        <h2 className="text-sm font-extrabold">{p.choose}</h2>
+        <p className="mt-0.5 text-xs text-muted">{p.chooseSub}</p>
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          {offered.map((v) => {
+            const plan = plans.get(v)!;
+            const on = v === current.variant;
+            const tabata = v === 'tabata';
+            const closed = tabata && !current.tabataAvailable;
+            return (
+              <form key={v} action={pickVariant}>
+                <input type="hidden" name="variant" value={v} />
+                <button type="submit" disabled={closed} aria-pressed={on}
+                  className={`press relative flex h-full min-h-[96px] w-full flex-col items-start rounded-2xl border p-3 text-start disabled:opacity-50 ${
+                    on ? 'border-ember bg-ember-bg' : tabata ? 'border-gold-line bg-gold-bg' : 'border-line bg-surface hover:border-line-2'}`}>
+                  <span className="flex w-full items-center justify-between gap-1">
+                    <span className="text-[15px] font-black">{s.names[v]}</span>
+                    {tabata && !closed && <span className="rounded-md bg-gold px-1.5 py-0.5 text-[10px] font-black text-ink">{s.recommended}</span>}
+                  </span>
+                  <span className="mt-1 text-[11px] leading-snug text-soft">{s.blurbs[v]}</span>
+                  <span className="mt-auto pt-1.5 text-[11px] font-bold text-muted">
+                    {closed ? s.tabataDone
+                      : tabata ? `${s.onceAWeek} · ${p.minutes(minutesOf(plan))}${loseWeight ? ` · ${s.recommendedForYou}` : ''}`
+                      : `${p.exercises(plan.rows.length)} · ${p.minutes(minutesOf(plan))}`}
+                  </span>
+                </button>
+              </form>
+            );
+          })}
+        </div>
+        {!current.weightsHere && current.v2 && (
+          <Link href="/settings#places" className="mt-2 block rounded-xl border border-line-2 bg-surface px-3.5 py-2.5 text-xs leading-normal text-soft hover:border-line-3">
+            {p.noWeights}
+          </Link>
+        )}
+      </section>
+
+      {/* ── The chosen workout in full ────────────────────────────── */}
+      <section className="mx-[18px] mt-4 rounded-[22px] border border-line bg-surface p-3.5">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-lg font-black">{s.names[current.variant]}</h2>
+          <span className="text-xs text-muted">{p.exercises(current.rows.length)} · {p.minutes(minutesOf(current))}</span>
+        </div>
+        {current.explanation && <p className="mt-1 text-xs leading-normal text-soft">{current.explanation}</p>}
+        {current.rows.length === 0 && <p className="mt-3 text-sm text-muted">{p.empty}</p>}
+        <ol className="mt-3 space-y-2">
+          {current.rows.map((r, i) => {
+            const unit = t.workout.unit[r.exercise.measure_type];
+            const value = r.role === 'tabata' ? `${r.planned}″ / ${r.stage.rest_seconds}″` : `${r.planned} ${unit}`;
+            return (
+              <li key={`${r.exercise.id}:${i}`}>
+                <Link href={`/exercises/${r.exercise.id}`} className="flex items-center gap-3 rounded-2xl border border-line-2 bg-ink/40 p-2 hover:border-line-3">
+                  <span className="size-[52px] flex-none overflow-hidden rounded-[14px] bg-[#1C1D21]">
+                    <ExerciseDemo demo={demoFor(r.exercise.id, { primary: r.exercise.primary_muscle, measure: r.exercise.measure_type })}
+                      label={exName(r.exercise)} size="sm" className="size-[52px]" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-extrabold">{exName(r.exercise)}</span>
+                      <span className={`flex-none rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        r.role === 'main' ? 'bg-ember-bg text-ember-2' : r.role === 'tabata' ? 'bg-gold-bg text-gold' : 'bg-raised text-muted'}`}>
+                        {p.roles[r.role]}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block text-xs text-soft" dir="auto">
+                      {p.setsOf(r.sets, value)}
+                      {r.weight != null && ` · ${p.kg(r.weight)}${PER_HAND.has(r.exercise.id) ? ` ${p.perHand}` : ''}`}
+                      {r.role !== 'tabata' && ` · ${p.rest(clock(r.stage.rest_seconds))}`}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+        {current.rows.length > 0 && (
+          <SlideToStart action={startWorkout} label={p.start} opened={t.todayCard.opened} aria={t.todayCard.slideAria}
+            hidden={{ variant: current.variant }} />
+        )}
+      </section>
+
+      <Link href="/style" className="mx-[18px] mt-2 flex h-11 items-center justify-between px-0.5 text-xs font-bold text-muted hover:text-soft">
+        <span>{p.styleLink}{current.bodyGoal ? ` · ${s.goals[current.bodyGoal]}` : ''}</span>
+        <span>{s.names[STYLES.includes(current.defaultStyle) ? current.defaultStyle : 'calisthenics']}</span>
+      </Link>
+    </AppShell>
+  );
+}

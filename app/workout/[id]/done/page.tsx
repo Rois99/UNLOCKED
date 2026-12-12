@@ -22,7 +22,7 @@ export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
 
 type Row = {
-  id: string; exercise_id: string; status: string;
+  id: string; exercise_id: string; status: string; role?: string | null;
   exercises: { name: string; name_he: string | null } | null;
   workout_sets: { actual_value: number | null }[];
 };
@@ -41,7 +41,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
   const [{ data }, history, plan, goals, attempts, partner, { data: consents }, period, plannedWeeks] = await Promise.all([
     supabaseAdmin
       .from('workout_exercises')
-      .select('id, exercise_id, status, exercises(name, name_he), workout_sets(actual_value)')
+      .select('*, exercises(name, name_he), workout_sets(actual_value)')
       .eq('workout_id', id)
       .order('position'),
     loadHistory(userId),
@@ -66,7 +66,7 @@ export default async function WorkoutDonePage({ params }: { params: Promise<{ id
 
   // A personal best: today's best set beats every earlier workout's best.
   const before = bestSets(history, id);
-  const prs = done.flatMap((r) => {
+  const prs = done.filter((r) => r.role !== 'tabata').flatMap((r) => {
     const today = Math.max(0, ...r.workout_sets.map((s) => s.actual_value ?? 0));
     const prev  = before.get(r.exercise_id);
     return prev !== undefined && today > prev ? [{ exerciseId: r.exercise_id, name: localName(r.exercises, locale), value: today, diff: today - prev }] : [];

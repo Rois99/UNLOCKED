@@ -5,6 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
 import { isoDate } from '@/lib/training/history';
 import { LOCATION_COOKIE, loadPlaces } from '@/lib/training/location';
+import { VARIANT_COOKIE } from '@/lib/training/prefs';
+import { isVariant } from '@/lib/training/styles';
 
 /** Trains at another of the user's places for the rest of today. */
 export async function pickPlace(formData: FormData) {
@@ -16,4 +18,15 @@ export async function pickPlace(formData: FormData) {
   if (!place || place.isDefault) jar.delete(LOCATION_COOKIE);
   else jar.set(LOCATION_COOKIE, `${place.id}|${isoDate(new Date())}`, { httpOnly: true, sameSite: 'lax', maxAge: 86_400, path: '/' });
   revalidatePath('/today');
+}
+
+/** Picks one of the workouts the app built for today (a style, or Tabata), for the rest of today. */
+export async function pickVariant(formData: FormData) {
+  await requireUserId();
+  const v = String(formData.get('variant') ?? '');
+  if (!isVariant(v)) return;
+  const jar = await cookies();
+  jar.set(VARIANT_COOKIE, `${v}|${isoDate(new Date())}`, { httpOnly: true, sameSite: 'lax', maxAge: 86_400, path: '/' });
+  revalidatePath('/today');
+  revalidatePath('/today/plan');
 }

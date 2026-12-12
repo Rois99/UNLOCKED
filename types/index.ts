@@ -81,6 +81,26 @@ export interface Exercise {
   standard:          string | null;
   tips:              string | null;
   video_url:         string | null;
+  /** calisthenics | gym | yoga | cardio. Missing before the styles migration (= calisthenics). */
+  category?:         ExerciseCategory;
+  /** Done with an external weight in kg (bench press yes, pull-up no). */
+  loaded?:           boolean;
+  /** First-time weight (kg; per hand for dumbbells) and the step it grows by. */
+  start_weight?:     number | null;
+  weight_step?:      number | null;
+}
+
+export type ExerciseCategory = 'calisthenics' | 'gym' | 'yoga' | 'cardio';
+
+/** An exercise in a list not tied to a skill goal (Tabata, core for abs, legs for weight loss). */
+export interface PoolEntry {
+  pool:         'tabata' | 'core' | 'legs_burn';
+  exercise_id:  string;
+  sets:         number;
+  target_min:   number;
+  target_max:   number;
+  rest_seconds: number;
+  sort_order:   number;
 }
 
 export interface ProgressionStage {
@@ -115,7 +135,8 @@ export interface GoalAccessory {
   sort_order:   number;
 }
 
-export type ExerciseRole = 'main' | 'accessory';
+/** main/accessory: from the skill goals; extra: from the general goal; tabata: a 20/10 block. */
+export type ExerciseRole = 'main' | 'accessory' | 'extra' | 'tabata';
 
 export interface UserGoal {
   id:            string;

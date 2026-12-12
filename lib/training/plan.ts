@@ -17,13 +17,22 @@ import {
   LONG_BREAK_DAYS, SHORT_MAX_EXERCISES, accessoryBudget, accessoryValue, daysSince, pickAccessories, goalsForToday, nextStage, plannedSets, plannedValue, restedMuscles, shortSets,
 } from '@/lib/training/rules';
 import { aiEnabled, generateAiPlan } from '@/lib/training/generator/ai';
-import type { BodyArea, Exercise, ExerciseRole, Feedback, GoalAccessory, ProgressionStage, UserGoal } from '@/types';
+import {
+  TABATA, adjustRest, adjustSets, balanceMixed, isLegs, nextLoad, pickExtras, planTabata, rulesFor, styleFilter, tabataBlocks, tabataOpen,
+  type BodyGoal, type Style, type Variant,
+} from '@/lib/training/styles';
+import { loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
+import type { BodyArea, Exercise, ExerciseCategory, ExerciseRole, Feedback, GoalAccessory, PoolEntry, ProgressionStage, UserGoal } from '@/types';
 
 export type FitContext = { equipment: string[] | null; frozen: BodyArea[] };
 
+/** A full gym has everything the other equipment keys name. */
+const IN_A_GYM = ['pull_up_bar', 'parallel_bars', 'band', 'bench', 'rings', 'dumbbells', 'barbell', 'kettlebell'];
+
 /** An exercise fits when its equipment is available and none of its body areas is frozen. */
 export function fits(ex: Pick<Exercise, 'equipment' | 'body_areas'>, ctx: FitContext): boolean {
-  const equipmentOk = ctx.equipment === null || ex.equipment.every((e) => ctx.equipment!.includes(e));
+  const have = ctx.equipment?.includes('gym') ? [...ctx.equipment, ...IN_A_GYM] : ctx.equipment;
+  const equipmentOk = have === null || ex.equipment.every((e) => have.includes(e));
   const areasOk     = !ex.body_areas.some((a) => ctx.frozen.includes(a));
   return equipmentOk && areasOk;
 }
@@ -45,16 +54,27 @@ export async function loadFitContext(userId: string, locationId?: string | null)
 
 /** Goals' stages and every exercise. Small static tables; read once per request. */
 export const loadContent = cache(async () => {
-  const [{ data: stages }, { data: exercises }, { data: accessories }] = await Promise.all([
+  const [{ data: stages }, { data: exercises }, { data: accessories }, { data: pools, error: poolsError }] = await Promise.all([
     supabaseAdmin.from('progression_stages').select('*'),
     supabaseAdmin.from('exercises').select('*'),
     // Empty (error) before the accessories migration has run: workouts are then main exercises only.
     supabaseAdmin.from('goal_accessories').select('*'),
+    // Error before the styles migration: no styles, general goals, weights or Tabata yet.
+    supabaseAdmin.from('exercise_pools').select('*'),
   ]);
-  const exById = new Map((exercises ?? []).map((e) => [e.id as string, e as Exercise]));
+  const exById = new Map((exercises ?? []).map((e) => [e.id as string, {
+    ...e,
+    category: (e.category ?? 'calisthenics') as ExerciseCategory,
+    loaded: Boolean(e.loaded),
+    start_weight: e.start_weight == null ? null : Number(e.start_weight),
+    weight_step: e.weight_step == null ? null : Number(e.weight_step),
+  } as Exercise]));
   return {
     stages: (stages ?? []) as ProgressionStage[], exById,
     accessories: ((accessories ?? []) as GoalAccessory[]).map((a) => ({ ...a, scale: a.scale === null ? null : Number(a.scale) })),
+    pools: ((pools ?? []) as PoolEntry[]).filter((p) => exById.has(p.exercise_id)),
+    /** The styles migration has run (weights, Tabata, new roles can be saved). */
+    v2: !poolsError,
   };
 });
 
@@ -77,6 +97,8 @@ export function openAccessories(
 
 type LastPerformance = {
   values: number[]; feedback: Feedback | null; workoutFeedback: Feedback | null;
+  /** Heaviest weight logged in that session (kg), or null. */
+  weight: number | null;
   finishedAt: string;
   /** How many of the most recent sessions in a row (up to 2) felt hard. */
   hardInARow: number;
@@ -87,7 +109,7 @@ type LastPerformance = {
  * one workout), in a single query. Looks back one year.
  */
 export async function lastPerformances(
-  userId: string, exerciseIds: string[], excludeWorkoutId?: string,
+  userId: string, exerciseIds: string[], excludeWorkoutId?: string, withWeight = false,
 ): Promise<Map<string, LastPerformance>> {
   const result = new Map<string, LastPerformance>();
   const ids = [...new Set(exerciseIds)];
@@ -96,7 +118,7 @@ export async function lastPerformances(
   const since = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
   const { data } = await supabaseAdmin
     .from('workout_exercises')
-    .select('exercise_id, feedback, workout_id, workouts!inner(user_id, status, finished_at, feedback), workout_sets(set_number, actual_value)')
+    .select(`*, workouts!inner(user_id, status, finished_at, feedback), workout_sets(set_number, actual_value${withWeight ? ', actual_weight' : ''})`)
     .in('exercise_id', ids)
     .eq('status', 'done')
     .eq('workouts.user_id', userId)
@@ -106,12 +128,14 @@ export async function lastPerformances(
   type Row = {
     exercise_id: string;
     workout_id: string;
+    role?: string | null;
     feedback: Feedback | null;
     workouts: { finished_at: string | null; feedback: Feedback | null };
-    workout_sets: { set_number: number; actual_value: number | null }[];
+    workout_sets: { set_number: number; actual_value: number | null; actual_weight?: number | string | null }[];
   };
   const rows = ((data ?? []) as unknown as Row[])
-    .filter((r) => r.workout_id !== excludeWorkoutId && r.workouts?.finished_at)
+    // Tabata rounds log seconds of work, not the exercise's usual reps.
+    .filter((r) => r.workout_id !== excludeWorkoutId && r.workouts?.finished_at && r.role !== 'tabata')
     .sort((a, b) => (b.workouts.finished_at! > a.workouts.finished_at! ? 1 : -1));   // newest first
 
   const seen = new Map<string, number>();   // sessions looked at per exercise
@@ -126,7 +150,11 @@ export async function lastPerformances(
     if (values.length === 0) continue;
     seen.set(r.exercise_id, n + 1);
     if (n === 0) {
-      result.set(r.exercise_id, { values, feedback: r.feedback, workoutFeedback: r.workouts.feedback, finishedAt: r.workouts.finished_at!, hardInARow: hard(r) ? 1 : 0 });
+      const weights = r.workout_sets.map((s) => (s.actual_weight == null ? null : Number(s.actual_weight))).filter((w): w is number => w !== null);
+      result.set(r.exercise_id, {
+        values, feedback: r.feedback, workoutFeedback: r.workouts.feedback, finishedAt: r.workouts.finished_at!, hardInARow: hard(r) ? 1 : 0,
+        weight: weights.length > 0 ? Math.max(...weights) : null,
+      });
     } else {
       const last = result.get(r.exercise_id)!;
       if (last.hardInARow === 1 && hard(r)) last.hardInARow = 2;
@@ -162,7 +190,20 @@ export type PlanTexts = {
   rotation:    (goals: string) => string;
 };
 
-export type PlannedRow = { exercise: Exercise; goalId: string; stage: ProgressionStage; planned: number; sets: number; role: ExerciseRole };
+export type PlannedRow = {
+  exercise: Exercise; goalId: string | null; stage: ProgressionStage; planned: number; sets: number; role: ExerciseRole;
+  /** Planned kg for a loaded exercise (per hand for dumbbells). */
+  weight?: number | null;
+};
+
+/** Notes for the parts the styles add; from the dictionaries (t.styles.plan). */
+export type StyleTexts = {
+  gymNoEquipment: string;
+  bodyGoal: Record<BodyGoal, string>;
+  finisher: string;
+  tabata: (blocks: number) => string;
+  tabataLegs: string;
+};
 
 export type PlanOptions = {
   /** The short version: fewer exercises, one set less each. */
@@ -171,6 +212,9 @@ export type PlanOptions = {
   locationId?: string | null;
   /** Language of the AI explanation line. */
   language?: 'he' | 'en';
+  /** Today's variant: a style or Tabata. Missing = the user's default style. */
+  variant?: Variant | null;
+  styleTexts?: StyleTexts;
 };
 
 /**
@@ -186,16 +230,59 @@ export type PlanOptions = {
  *  4. After a long break everything starts at the bottom of the stage range.
  */
 export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {}) {
-  const [{ data: goals }, content, fit, history, week, attempts] = await Promise.all([
+  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek] = await Promise.all([
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null).order('priority'),
     loadContent(),
     loadFitContext(userId, opts.locationId),
     loadHistory(userId),
     loadWeekPlan(userId),
     loadAttempts(userId),
+    loadPrefs(userId),
+    loadTabataWeek(userId),
   ]);
   const active = (goals ?? []) as UserGoal[];
   const now = new Date();
+  const rules = rulesFor(prefs.bodyGoal);
+  const st = opts.styleTexts;
+  const tabataAvailable = content.v2 && tabataOpen(tabataWeek.count);
+  // Weights at this place: the gym and mixed variants are offered only then.
+  const weightsHere = content.v2 && [...content.exById.values()].some((e) => e.loaded && fits(e, fit.ctx));
+  // Until the user picks a style, someone with weights gets the mixed one.
+  const defaultStyle: Style = prefs.saved ? prefs.style : weightsHere ? 'mixed' : 'calisthenics';
+  const requested = opts.variant ?? defaultStyle;
+  const variant: Variant = requested === 'tabata' && !tabataAvailable ? defaultStyle : requested;
+  const lastDone = new Map<string, number>();
+  for (const w of history) {
+    for (const e of w.exercises) lastDone.set(e.exerciseId, Date.parse(w.finishedAt));
+    for (const id of w.tabata ?? []) lastDone.set(id, Date.parse(w.finishedAt));
+  }
+  const lastFinishedAt = history.length > 0 ? history[history.length - 1].finishedAt : null;
+  const meta = {
+    variant, defaultStyle, weightsHere, bodyGoal: prefs.bodyGoal, tabataAvailable, v2: content.v2,
+    tabataDoneThisWeek: tabataWeek.count, prefsReady: prefs.ready,
+  };
+
+  // Tabata: blocks of 8 × 20 s / 10 s from the Tabata pool, nothing else.
+  if (variant === 'tabata') {
+    const pool = content.pools
+      .filter((p) => p.pool === 'tabata' && fits(content.exById.get(p.exercise_id)!, fit.ctx))
+      .map((p) => ({ ...p, muscle: content.exById.get(p.exercise_id)!.primary_muscle }));
+    const blocks = tabataBlocks(week.minutes);
+    let picked = planTabata(pool, opts.short ? 2 : blocks, rules.tabataLegBlocks, lastDone);
+    if (opts.short) picked = picked.slice(0, 2);
+    const rows: PlannedRow[] = picked.map((p) => ({
+      exercise: content.exById.get(p.exercise_id)!, goalId: null, role: 'tabata', sets: TABATA.rounds, planned: TABATA.work,
+      stage: tabataStage(p.exercise_id),
+    }));
+    const notes = [st?.tabata(rows.length) ?? ''];
+    if (rules.tabataLegBlocks > 1 && st) notes.push(st.tabataLegs);
+    if (opts.short) notes.push(texts.short);
+    return {
+      rows, explanation: notes.filter(Boolean).join(' '), locationId: fit.locationId, frozen: fit.ctx.frozen,
+      lasts: new Map<string, LastPerformance>(), daysSinceLast: daysSince(lastFinishedAt, now), longBreak: false, ...meta,
+    };
+  }
+  const style: Style = variant;
 
   // 1. Goals for today.
   const since = weekStart(now).getTime();
@@ -203,6 +290,8 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   let workoutsThisWeek = 0;
   for (const w of history) {
     if (Date.parse(w.finishedAt) < since) continue;
+    // The week's Tabata is added on top of the plan: it does not use up a training day.
+    if (tabataWeek.ids.includes(w.id)) continue;
     workoutsThisWeek++;
     const trained = new Set(w.exercises.map((e) => content.exById.get(e.exerciseId)?.goal_id).filter(Boolean) as string[]);
     for (const g of trained) doneThisWeek.set(g, (doneThisWeek.get(g) ?? 0) + 1);
@@ -271,17 +360,25 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   });
 
   // 5. Accessories: variations and support work for today's goals, rotating
-  //    between workouts, as many as the session length allows.
-  const lastDone = new Map<string, number>();
-  for (const w of history) for (const e of w.exercises) lastDone.set(e.exerciseId, Date.parse(w.finishedAt));
+  //    between workouts, as many as the session length allows. The style
+  //    decides which of them: bodyweight, gym, or both.
   const setsByMuscle = new Map<string, number>();
   for (const r of rows) setsByMuscle.set(r.exercise.primary_muscle, (setsByMuscle.get(r.exercise.primary_muscle) ?? 0) + r.sets);
   const mainIds = new Set(rows.map((r) => r.exercise.id));
   const accByKey = new Map<string, GoalAccessory>();
+  // Gaining mass in the mixed style leans on the weights, like the gym style.
+  const accessoryStyle: Style = rules.preferLoaded && style === 'mixed' ? 'gym' : style;
+  let gymWanted = false, gymFound = false;
   const options = picks.flatMap((p) => {
     const main = rows.find((r) => r.goalId === p.goal.goal_id);
-    return openAccessories(p.goal.goal_id, p.goal.current_stage, main?.planned ?? null, content.accessories, content.exById, fit.ctx)
+    const open = openAccessories(p.goal.goal_id, p.goal.current_stage, main?.planned ?? null, content.accessories, content.exById, fit.ctx)
       .filter((a) => !mainIds.has(a.exercise_id) && !rest.has(content.exById.get(a.exercise_id)!.primary_muscle))
+      .map((a) => ({ ...a, category: content.exById.get(a.exercise_id)!.category ?? 'calisthenics' }));
+    if (style !== 'calisthenics') {
+      gymWanted = true;
+      if (open.some((a) => a.category === 'gym')) gymFound = true;
+    }
+    return styleFilter(accessoryStyle, open)
       .map((a) => {
         accByKey.set(`${a.goal_id}:${a.exercise_id}`, a);
         return {
@@ -290,8 +387,29 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
         };
       });
   });
-  const chosen = pickAccessories(picks.map((p) => p.goal.goal_id), options, accessoryBudget(week.minutes), setsByMuscle);
-  const accLasts = await lastPerformances(userId, chosen.map((c) => c.key));
+  if (gymWanted && !gymFound && st) notes.push(st.gymNoEquipment);
+  // The gym variant fits one more accessory: that is where the weights are.
+  const budget = accessoryBudget(week.minutes) + (style === 'gym' && gymFound ? 1 : 0);
+  const picked = pickAccessories(picks.map((p) => p.goal.goal_id), options, budget, setsByMuscle);
+  // Options come out sorted (least recently done first), so the swap takes the best of the other kind.
+  const sorted = [...options].sort((a, b) => (a.lastDoneAt ?? -1) - (b.lastDoneAt ?? -1) || a.sortOrder - b.sortOrder);
+  const chosen = accessoryStyle === 'mixed'
+    ? balanceMixed(picked, sorted, (o) => content.exById.get(o.key)?.category ?? 'calisthenics')
+    : picked;
+
+  // 6. Extras from the general goal: core for abs, legs for weight loss.
+  const taken = new Set([...mainIds, ...chosen.map((c) => c.key)]);
+  const extraPool = rules.extras
+    ? content.pools.filter((p) => {
+      const ex = content.exById.get(p.exercise_id)!;
+      return p.pool === rules.extras!.pool && fits(ex, fit.ctx) && !rest.has(ex.primary_muscle)
+        && (style !== 'calisthenics' || ex.category !== 'gym');
+    })
+    : [];
+  const extras = rules.extras && !opts.short ? pickExtras(extraPool, rules.extras.count(week.minutes), taken, lastDone) : [];
+  if (prefs.bodyGoal && prefs.bodyGoal !== 'general' && st) notes.push(st.bodyGoal[prefs.bodyGoal]);
+
+  const accLasts = await lastPerformances(userId, [...chosen.map((c) => c.key), ...extras.map((x) => x.exercise_id)], undefined, content.v2);
   for (const c of chosen) {
     const a = accByKey.get(`${c.goal}:${c.key}`)!;
     const exercise = content.exById.get(a.exercise_id)!;
@@ -303,13 +421,42 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
       feltEasy: Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy')),
       mainPlanned: sameMeasure ? main.planned : null, scale: a.scale, range: a,
     });
-    let sets = plannedSets(a.sets, last?.hardInARow ?? 0);
+    let sets = plannedSets(adjustSets(a.sets, rules), last?.hardInARow ?? 0);
     if (longBreak) sets = shortSets(sets);
     const stage: ProgressionStage = {
-      goal_id: a.goal_id, stage: 0, exercise_id: a.exercise_id, sets: a.sets, target_min: a.target_min,
-      target_max: a.target_max, rest_seconds: a.rest_seconds, advance_rule: null, regress_rule: null, notes: null,
+      goal_id: a.goal_id, stage: 0, exercise_id: a.exercise_id, sets, target_min: a.target_min,
+      target_max: a.target_max, rest_seconds: adjustRest(a.rest_seconds, rules), advance_rule: null, regress_rule: null, notes: null,
     };
-    rows.push({ exercise, goalId: a.goal_id, stage, planned, sets, role: 'accessory' });
+    rows.push({ exercise, goalId: a.goal_id, stage, planned, sets, role: 'accessory', ...loadFor(exercise, last, stage, content.v2) });
+  }
+  for (const x of extras) {
+    const exercise = content.exById.get(x.exercise_id)!;
+    const last = longBreak ? null : accLasts.get(x.exercise_id) ?? null;
+    const planned = plannedValue({
+      last: last ? Math.max(...last.values) : null,
+      feltEasy: Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy')),
+      baseline: null, stage: x, isTop: false,
+    });
+    let sets = plannedSets(x.sets, last?.hardInARow ?? 0);
+    if (longBreak) sets = shortSets(sets);
+    const stage: ProgressionStage = {
+      goal_id: '', stage: 0, exercise_id: x.exercise_id, sets, target_min: x.target_min, target_max: x.target_max,
+      rest_seconds: adjustRest(x.rest_seconds, rules), advance_rule: null, regress_rule: null, notes: null,
+    };
+    rows.push({ exercise, goalId: null, stage, planned, sets, role: 'extra', ...loadFor(exercise, last, stage, content.v2) });
+  }
+
+  // 7. Weight loss: one Tabata block to finish a long enough session.
+  if (content.v2 && rules.finisherFromMinutes !== null && week.minutes >= rules.finisherFromMinutes && !opts.short && rows.length > 0) {
+    const pool = content.pools
+      .filter((p) => p.pool === 'tabata' && !taken.has(p.exercise_id) && !extras.some((x) => x.exercise_id === p.exercise_id))
+      .filter((p) => { const ex = content.exById.get(p.exercise_id)!; return fits(ex, fit.ctx) && !rest.has(ex.primary_muscle) && isLegs(ex.primary_muscle); })
+      .map((p) => ({ ...p, muscle: content.exById.get(p.exercise_id)!.primary_muscle }));
+    const [fin] = planTabata(pool, 1, 1, lastDone);
+    if (fin) {
+      rows.push({ exercise: content.exById.get(fin.exercise_id)!, goalId: null, role: 'tabata', sets: TABATA.rounds, planned: TABATA.work, stage: tabataStage(fin.exercise_id) });
+      if (st) notes.push(st.finisher);
+    }
   }
 
   if (opts.short) {
@@ -320,8 +467,29 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   const explanation = notes.length > 0 ? notes.join(' ') : (history.length > 0 ? texts.keep : texts.first);
   return {
     rows, explanation, locationId: fit.locationId, frozen: fit.ctx.frozen,
-    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak,
+    lasts, daysSinceLast: daysSince(lastFinished, now), longBreak, ...meta,
   };
+}
+
+/** A Tabata block as a stage: 8 rounds of 20 s, 10 s rest. */
+function tabataStage(exerciseId: string): ProgressionStage {
+  return {
+    goal_id: '', stage: 0, exercise_id: exerciseId, sets: TABATA.rounds, target_min: TABATA.work, target_max: TABATA.work,
+    rest_seconds: TABATA.rest, advance_rule: null, regress_rule: null, notes: null,
+  };
+}
+
+/** Planned weight and reps of a loaded exercise (double progression); nothing for bodyweight ones. */
+function loadFor(ex: Exercise, last: LastPerformance | null, range: { target_min: number; target_max: number }, v2: boolean) {
+  if (!v2 || !ex.loaded) return {};
+  const step = ex.weight_step ?? 2.5;
+  const next = nextLoad({
+    last: last ? { weight: last.weight, reps: last.values } : null,
+    feltEasy: Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy')),
+    feltHard: Boolean(last && last.hardInARow > 0),
+    range, start: ex.start_weight ?? step * 4, step,
+  });
+  return { weight: next.weight, planned: next.reps };
 }
 
 /** Creates today's workout for the user (status in_progress) and returns its id. */
@@ -334,7 +502,8 @@ export async function createWorkout(
   let generator: 'rules' | 'ai' = 'rules';
 
   // The AI may tune the rules plan inside its limits; anything else keeps the rules plan.
-  if (rows.length > 0 && await aiEnabled(userId)) {
+  // It only sees plans of the skill goals (no Tabata, no weights).
+  if (rows.length > 0 && plan.variant !== 'tabata' && rows.every((r) => r.role === 'main' || r.role === 'accessory') && !rows.some((r) => r.weight != null) && await aiEnabled(userId)) {
     const ai = await generateAiPlan({
       language: opts.language ?? 'en',
       short: Boolean(opts.short),
@@ -345,7 +514,7 @@ export async function createWorkout(
         return {
           exerciseId: r.exercise.id, min: r.stage.target_min, max: r.stage.target_max,
           maxSets: r.sets, rulesSets: r.sets, rulesValue: r.planned,
-          name: r.exercise.name, goal: r.goalId, measure: r.exercise.measure_type,
+          name: r.exercise.name, goal: r.goalId ?? '', measure: r.exercise.measure_type,
           lastValues: last?.values ?? [], lastFeedback: last?.feedback ?? last?.workoutFeedback ?? null,
         };
       }),
@@ -364,13 +533,15 @@ export async function createWorkout(
     .insert({
       user_id: userId, scheduled_date: today, status: 'in_progress', started_at: new Date().toISOString(),
       location_id: locationId, generator, explanation,
+      // Only after the styles migration: the columns do not exist before it.
+      ...(plan.v2 ? { kind: plan.variant === 'tabata' ? 'tabata' : 'regular', style: plan.variant } : {}),
     })
     .select('id')
     .single();
   if (error || !workout) throw new Error(error?.message ?? 'Could not create workout');
 
   // Exercises in parallel: one round trip instead of one per exercise.
-  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, { ...r.stage, sets: r.sets }, r.planned, undefined, r.role)));
+  await Promise.all(rows.map((r, i) => insertExercise(workout.id, (i + 1) * 10, r.exercise.id, r.goalId, { ...r.stage, sets: r.sets }, r.planned, undefined, r.role, r.weight ?? null)));
   return workout.id as string;
 }
 
@@ -378,7 +549,7 @@ export async function createWorkout(
 export async function insertExercise(
   workoutId: string, position: number, exerciseId: string, goalId: string | null,
   stage: Pick<ProgressionStage, 'sets' | 'target_min' | 'target_max' | 'rest_seconds'>, planned: number,
-  replacesId?: string, role: ExerciseRole = 'main',
+  replacesId?: string, role: ExerciseRole = 'main', weight: number | null = null,
 ) {
   const { data: we, error } = await supabaseAdmin
     .from('workout_exercises')
@@ -387,13 +558,16 @@ export async function insertExercise(
       planned_sets: stage.sets, target_min: stage.target_min, target_max: stage.target_max,
       rest_seconds: stage.rest_seconds, replaces_id: replacesId ?? null,
       // Only accessories name their role, so main rows save before the accessories migration too.
-      ...(role === 'accessory' ? { role } : {}),
+      ...(role !== 'main' ? { role } : {}),
     })
     .select('id')
     .single();
   if (error || !we) throw new Error(error?.message ?? 'Could not add exercise');
   await supabaseAdmin.from('workout_sets').insert(
-    Array.from({ length: stage.sets }, (_, k) => ({ workout_exercise_id: we.id, set_number: k + 1, planned_value: planned })),
+    Array.from({ length: stage.sets }, (_, k) => ({
+      workout_exercise_id: we.id, set_number: k + 1, planned_value: planned,
+      ...(weight !== null ? { planned_weight: weight } : {}),
+    })),
   );
   return we.id as string;
 }
@@ -421,7 +595,7 @@ export async function applyProgression(userId: string, workoutId: string) {
 
   for (const we of exercises ?? []) {
     const goal = (goals ?? []).find((g) => g.goal_id === we.goal_id) as UserGoal | undefined;
-    if (!goal || changes.has(goal.id) || we.role === 'accessory') continue;
+    if (!goal || changes.has(goal.id) || (we.role && we.role !== 'main')) continue;
     const stage = content.stages.find((s) => s.goal_id === goal.goal_id && s.exercise_id === we.exercise_id);
     if (!stage || stage.stage !== goal.current_stage) continue;
 

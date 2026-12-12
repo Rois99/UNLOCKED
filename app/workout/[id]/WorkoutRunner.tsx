@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { BodyArea, EndReason, ExerciseStatus, MeasureType, SwapReason } from '@/types';
+import type { BodyArea, EndReason, ExerciseRole, ExerciseStatus, MeasureType, SwapReason } from '@/types';
 import { dictionaries, type Dictionary, type Locale } from '@/lib/i18n/dictionaries';
 import { clock, nowMs } from '@/lib/time';
 import { sounds, unlockAudio } from '@/lib/sound';
@@ -16,6 +16,8 @@ import SetStage from '@/components/workout/SetStage';
 import { feedback } from '@/lib/exercises/feedback';
 import Brief from '@/components/workout/Brief';
 import { AboutSheet, NextUp, Rest, SetDone, type Saved } from '@/components/workout/Interludes';
+import Tabata from '@/components/workout/Tabata';
+import { TABATA } from '@/lib/training/styles';
 
 export type RunnerExercise = {
   id:           string;
@@ -27,9 +29,15 @@ export type RunnerExercise = {
   measure:      MeasureType;
   stage:        number | null;
   accessory:    boolean;
+  /** main / accessory from the skill goals, extra from the general goal, tabata = a 20/10 block. */
+  role:         ExerciseRole;
+  /** Done with a weight in kg; perHand for a pair of dumbbells. */
+  loaded:       boolean;
+  weightStep:   number;
+  perHand:      boolean;
   status:       ExerciseStatus;
   restSeconds:  number;
-  sets:         { id: string; number: number; planned: number; actual: number | null }[];
+  sets:         { id: string; number: number; planned: number; actual: number | null; plannedWeight: number | null; actualWeight: number | null }[];
   lastBest:     number | null;   // best set last time
   bestEver:     number | null;   // best set in any earlier workout
   alternatives: { exerciseId: string; name: string; stage: number | null }[];
@@ -98,6 +106,23 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 
   const [edits, setEdits] = useState<Record<string, number>>({});
   const value = nextSet ? (edits[nextSet.id] ?? nextSet.planned) : 0;
+
+  // Weighted sets: the plan's kg, or what the previous set of this exercise used.
+  const [weightEdits, setWeightEdits] = useState<Record<string, number>>({});
+  const [localWeight, setLocalWeight] = useState<Record<string, number>>({});
+  const prevWeight = current && nextSet
+    ? [...current.sets].reverse().find((s) => s.number < nextSet.number && (localWeight[s.id] ?? s.actualWeight) != null)
+    : undefined;
+  const weight = current?.loaded && nextSet
+    ? weightEdits[nextSet.id] ?? (prevWeight ? (localWeight[prevWeight.id] ?? prevWeight.actualWeight)! : nextSet.plannedWeight ?? 0)
+    : null;
+  const bumpWeight = (dir: 1 | -1) => {
+    if (!nextSet || weight === null || !current) return;
+    unlockAudio();
+    sounds.tap();
+    const next = Math.max(0, Math.min(500, Math.round((weight + dir * current.weightStep) * 10) / 10));
+    setWeightEdits({ ...weightEdits, [nextSet.id]: next });
+  };
   const bump = (delta: number) => {
     if (!nextSet) return;
     unlockAudio();
@@ -116,15 +141,30 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     if (!current || !nextSet) return;
     const isLastSetOfExercise = current.sets.filter((s) => s.actual === null).length === 1;
     const finishes = isLastSetOfExercise && left === 1;
-    const setId = nextSet.id, v = value;
+    const setId = nextSet.id, v = value, w = weight;
     unlockAudio();
     setLocalActual((m) => ({ ...m, [setId]: v }));
+    if (w !== null) setLocalWeight((m) => ({ ...m, [setId]: w }));
     setSaved({
       exercise: current, value: v, setNumber: nextSet.number, finishes,
       values: current.sets.map((s) => (s.id === setId ? v : s.actual)).filter((x): x is number => x !== null),
     });
     setScreen('done');
-    run(() => logSet(setId, v));
+    run(() => logSet(setId, v, w));
+  };
+
+  /** A finished Tabata block: every round counts as a set of its work seconds; then the break or the end. */
+  const tabataDone = (roundsDone: number) => {
+    if (!current) return;
+    const open = current.sets.filter((s) => s.actual === null).slice(0, roundsDone);
+    const finishes = left === 1;
+    setLocalActual((m) => ({ ...m, ...Object.fromEntries(open.map((s) => [s.id, TABATA.work])) }));
+    setSaved({ exercise: current, value: TABATA.work, setNumber: current.sets.length, finishes, values: current.sets.map(() => TABATA.work) });
+    run(async () => {
+      for (const s of open) await logSet(s.id, TABATA.work);
+      if (finishes) await finishWorkout(workoutId);
+    });
+    if (!finishes) { setRest({ endsAt: nowMs() + TABATA.betweenBlocks * 1000, total: TABATA.betweenBlocks }); setScreen('rest'); }
   };
 
   /** After the set-complete moment: finish, rest, or move on. */
@@ -230,6 +270,19 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     );
   }
 
+  if (screen === 'set' && current && nextSet && current.role === 'tabata') {
+    const blocks = visible.filter((e) => e.role === 'tabata');
+    return (
+      <>
+        <Tabata key={current.id} name={current.name} demo={demoFor(current.exerciseId, { primary: current.primaryDb, measure: current.measure })}
+          rounds={current.sets.filter((s) => s.actual === null).length} work={TABATA.work} rest={current.restSeconds || TABATA.rest}
+          index={blocks.indexOf(current) + 1} count={blocks.length} d={d}
+          onDone={tabataDone} onSkip={() => skip(current.id)} onExit={() => setSheet('leave')} />
+        {overlays}
+      </>
+    );
+  }
+
   const unit = current ? t.unit[current.measure] : '';
   const isLastSet = current && nextSet && nextSet.number === current.sets.length && current.sets.length > 1;
   const fb = current ? feedback(value, current.lastBest, current.bestEver, f.set) : null;
@@ -283,6 +336,20 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
             </div>
             <StepButton label={r.add} onClick={() => bump(1)} primary>+</StepButton>
           </section>
+
+          {weight !== null && (
+            <section className="mx-[18px] mt-3 flex items-center justify-between rounded-2xl border border-line bg-surface px-2 py-1.5">
+              <button type="button" aria-label={d.styles.runner.lighter} onClick={() => bumpWeight(-1)}
+                className="size-11 rounded-full border border-line-2 text-xl hover:bg-raised active:scale-90">−</button>
+              <div className="text-center">
+                <div className="text-[11px] text-muted">{d.styles.runner.weight}</div>
+                <div key={weight} className="bump num text-[30px] leading-none" dir="ltr">{weight}</div>
+                <div className="text-[11px] text-muted">{current.perHand ? d.styles.runner.perHand : d.styles.runner.kg}</div>
+              </div>
+              <button type="button" aria-label={d.styles.runner.heavier} onClick={() => bumpWeight(1)}
+                className="size-11 rounded-full border border-ember-line bg-ember-bg text-xl text-ember-2 active:scale-90">+</button>
+            </section>
+          )}
 
           {fb && (
             <div key={fb.text} className={`fade-in mx-[18px] mt-2.5 flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold ${

@@ -8,7 +8,7 @@ export const RED_FLAG_QUESTIONS = [0, 1, 2, 3, 5, 7];
 export const SENSITIVE_QUESTIONS = [4, 6];
 
 export const BODY_AREAS: BodyArea[] = ['shoulder', 'elbow', 'wrist', 'lower_back', 'hip', 'knee', 'ankle', 'neck'];
-export const EQUIPMENT_KEYS = ['pull_up_bar', 'parallel_bars', 'band', 'bench', 'rings'];
+export const EQUIPMENT_KEYS = ['pull_up_bar', 'parallel_bars', 'band', 'bench', 'rings', 'dumbbells', 'barbell', 'kettlebell', 'gym'];
 export const SESSION_MINUTES = [30, 45, 60];
 
 export type OnboardingPayload = {

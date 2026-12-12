@@ -15,12 +15,14 @@ export type HistoryWorkout  = {
   scheduledDate: string;          // YYYY-MM-DD
   startedAt:     string | null;
   finishedAt:    string;
-  exercises:     HistoryExercise[];   // done exercises only
+  exercises:     HistoryExercise[];   // done exercises only, Tabata blocks left out (their values are seconds of work)
+  /** Exercises done as Tabata blocks, for rotation only. */
+  tabata?:       string[];
 };
 
 type Row = {
   id: string; scheduled_date: string; started_at: string | null; finished_at: string | null;
-  workout_exercises: { exercise_id: string; status: string; workout_sets: { actual_value: number | null; logged_at: string }[] }[];
+  workout_exercises: { exercise_id: string; status: string; role?: string | null; workout_sets: { actual_value: number | null; logged_at: string }[] }[];
 };
 
 /** Finished (completed or partial) workouts of the last ~13 months, oldest first. */
@@ -28,7 +30,7 @@ export const loadHistory = cache(async (userId: string): Promise<HistoryWorkout[
   const since = new Date(Date.now() - 400 * 24 * 60 * 60 * 1000).toISOString();
   const { data } = await supabaseAdmin
     .from('workouts')
-    .select('id, scheduled_date, started_at, finished_at, workout_exercises(exercise_id, status, workout_sets(actual_value, logged_at))')
+    .select('id, scheduled_date, started_at, finished_at, workout_exercises(*, workout_sets(actual_value, logged_at))')
     .eq('user_id', userId)
     .in('status', ['completed', 'partial'])
     .not('finished_at', 'is', null)
@@ -40,8 +42,9 @@ export const loadHistory = cache(async (userId: string): Promise<HistoryWorkout[
     scheduledDate: w.scheduled_date,
     startedAt:     w.started_at,
     finishedAt:    w.finished_at!,
+    tabata: w.workout_exercises.filter((e) => e.status === 'done' && e.role === 'tabata').map((e) => e.exercise_id),
     exercises: w.workout_exercises
-      .filter((e) => e.status === 'done')
+      .filter((e) => e.status === 'done' && e.role !== 'tabata')
       .map((e) => ({
         exerciseId: e.exercise_id,
         sets: e.workout_sets

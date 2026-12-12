@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import AppShell, { BackLink } from '@/components/app/AppShell';
 import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
@@ -50,6 +51,14 @@ export default async function SettingsPage() {
         <BackLink href="/profile">{ts.back}</BackLink>
         <h1 className="mt-1 text-4xl font-black leading-none">{ts.title}</h1>
       </header>
+
+      <Link href="/style" className={`${card} flex items-center justify-between gap-3 hover:border-line-2`}>
+        <span>
+          <span className="block text-base font-extrabold">{t.styles.page.title}</span>
+          <span className="mt-0.5 block text-xs text-muted">{t.styles.page.goalSub}</span>
+        </span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9A9893" strokeWidth="2" strokeLinecap="round" aria-hidden className="flex-none ltr:rotate-180"><path d="m15 6-6 6 6 6" /></svg>
+      </Link>
 
       <section className={card}>
         <h2 className="text-base font-extrabold">{sm.scheduleTitle}</h2>

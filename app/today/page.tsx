@@ -29,6 +29,7 @@ import ExerciseDemo from '@/components/exercise/ExerciseDemo';
 import SlideToStart from '@/components/today/SlideToStart';
 import { demoFor } from '@/lib/exercises/demos';
 import { EXERCISE_NAMES } from '@/lib/exercises/names';
+import { todaysVariant } from '@/lib/training/prefs';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -40,7 +41,7 @@ export default async function TodayPage() {
   const tc = t.todayCard;
 
   const coinsLoad = loadCoins(userId);   // starts now, awaited with the partner below
-  const [, locationId] = await Promise.all([closeStaleWorkouts(userId), todaysLocation(userId)]);
+  const [, locationId, variant] = await Promise.all([closeStaleWorkouts(userId), todaysLocation(userId), todaysVariant()]);
   // Everything in one parallel wave; the loaders are cached per request.
   const [{ data: profile }, { data: consents }, { data: openWorkout }, places, goals, history, plan, attempts, partner, nudge, preview, period, plannedWeeks] =
     await Promise.all([
@@ -54,7 +55,7 @@ export default async function TodayPage() {
       loadAttempts(userId),
       loadPartnership(userId),
       unseenNudge(userId),
-      planWorkout(userId, t.planTexts, (ex) => localName(ex, locale), { locationId }),
+      planWorkout(userId, t.planTexts, (ex) => localName(ex, locale), { locationId, variant, styleTexts: t.styles.plan }),
       loadPeriod(userId),
       loadPlannedWeeks(userId),
     ]);
@@ -238,6 +239,9 @@ export default async function TodayPage() {
               {tc.extra}
             </button>
           </form>
+          <Link href="/today/plan" className="mt-1.5 flex h-10 items-center justify-center text-[13px] font-bold text-muted hover:text-soft">
+            {t.styles.preview.open}
+          </Link>
         </section>
       ) : (
         <section className="fade-up relative mx-[18px] mt-3 overflow-hidden rounded-[22px] border border-[#3A2414] bg-[#16171A] p-4">
@@ -265,8 +269,19 @@ export default async function TodayPage() {
                 </p>
               </div>
             )}
+            {!openWorkout && (preview.rows.length > 0 || preview.v2) && (
+              <Link href="/today/plan" className="mt-3 flex min-h-11 items-center gap-2 rounded-xl border border-line-2 bg-ink/40 px-3 text-[13px] font-bold hover:border-line-3">
+                <span className="rounded-md bg-raised px-1.5 py-0.5 text-[11px] text-soft">{t.styles.names[preview.variant]}</span>
+                <span className="flex-1 truncate text-soft">{t.styles.preview.open}</span>
+                {preview.tabataAvailable && preview.variant !== 'tabata' && (
+                  <span className="flex-none rounded-md bg-gold px-1.5 py-0.5 text-[10px] font-black text-ink">{t.styles.names.tabata} · {t.styles.recommended}</span>
+                )}
+                <ForwardIcon className="flex-none text-muted" />
+              </Link>
+            )}
             {(openWorkout || preview.rows.length > 0) && (
-              <SlideToStart action={startWorkout} label={openWorkout ? tc.slideResume : tc.slide} opened={tc.opened} aria={tc.slideAria} />
+              <SlideToStart action={startWorkout} label={openWorkout ? tc.slideResume : tc.slide} opened={tc.opened} aria={tc.slideAria}
+                hidden={openWorkout ? undefined : { variant: preview.variant }} />
             )}
           </div>
           {!openWorkout && (preview.rows.length > 1 || isTrainingDay) && (
@@ -274,6 +289,7 @@ export default async function TodayPage() {
               {preview.rows.length > 1 && (
                 <form action={startWorkout}>
                   <input type="hidden" name="short" value="1" />
+                  <input type="hidden" name="variant" value={preview.variant} />
                   <button type="submit" className="h-10 rounded-xl px-3 hover:bg-raised hover:text-soft">{t.today2.short}</button>
                 </form>
               )}
@@ -292,6 +308,16 @@ export default async function TodayPage() {
             </form>
           )}
         </section>
+      )}
+
+      {preview.prefsReady && !preview.bodyGoal && !doneToday && (
+        <Link href="/style" className="mx-[18px] mt-2.5 flex items-center gap-3 rounded-[14px] border border-line-2 bg-surface px-3.5 py-3 hover:border-line-3">
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-extrabold">{t.styles.prompt.title}</div>
+            <div className="text-xs text-muted">{t.styles.prompt.body}</div>
+          </div>
+          <ForwardIcon className="text-muted" />
+        </Link>
       )}
 
       {/* ── Goals ─────────────────────────────────────────────────── */}
