@@ -36,7 +36,7 @@ export const stylesEn = {
     onceAWeek: 'Once a week',
     tabataDone: 'Done this week',
     preview: {
-      open: 'See the workout and other options',
+      open: 'Full workout and more options',
       title: 'Today’s workout',
       choose: 'Pick today’s workout',
       chooseSub: 'The app builds each option for you. Switch when you want something different.',
@@ -126,7 +126,7 @@ export const stylesHe: typeof stylesEn = {
     onceAWeek: 'פעם בשבוע',
     tabataDone: 'נעשה השבוע',
     preview: {
-      open: 'לצפייה באימון ובסוגי אימון נוספים',
+      open: 'האימון המלא ועוד אפשרויות',
       title: 'האימון של היום',
       choose: 'בחר את האימון של היום',
       chooseSub: 'האפליקציה מרכיבה לך כל אפשרות. מחליפים כשבא משהו אחר.',
