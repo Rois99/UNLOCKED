@@ -16,9 +16,10 @@ const FAMILIES = ['pullups', 'dips', 'pushups', 'squats'] as const;
 export default async function ExercisesPage() {
   const { locale, t } = await getI18n();
   const lib = t.flow.library;
-  const ids = Object.keys(DEMOS);
-  // Exercises that live only in the database (weights, conditioning, core): a borrowed figure and a basic guide.
-  const dbOnly = [...(await loadContent()).exById.values()].filter((e) => !DEMOS[e.id]);
+  // The calisthenics families come from the built-in names; everything else
+  // in the database (weights, conditioning, core) is listed by its category.
+  const ids = Object.keys(DEMOS).filter((id) => EXERCISE_NAMES[id]?.goal);
+  const dbOnly = [...(await loadContent()).exById.values()].filter((e) => !ids.includes(e.id));
   const extraFamilies = [
     { key: 'weights', title: t.styles.library.weights, list: dbOnly.filter((e) => e.category === 'gym') },
     { key: 'conditioning', title: t.styles.library.conditioning, list: dbOnly.filter((e) => e.category !== 'gym') },
