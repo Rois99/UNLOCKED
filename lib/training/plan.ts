@@ -356,7 +356,11 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   const slot = workoutsThisWeek + week.mergedDone;
   const day: DayType = dayFor(cycle, slot);
   // A merged workout takes this day and the next one in the cycle.
-  const merged = week.mergePending && !opts.short;
+  // A merge belongs to its week: with no planned day left this week (today
+  // included), the next workout is next week's and is not merged.
+  const weekdayNow = new Date().getDay();
+  const mergeStillThisWeek = week.days.some((d) => d >= weekdayNow);
+  const merged = week.mergePending && mergeStillThisWeek && !opts.short;
   const day2: DayType | null = merged ? dayFor(cycle, slot + 1) : null;
   const todayPatterns = [...new Set([...dayPatterns(day), ...(day2 ? dayPatterns(day2) : [])])];
   const roleOf = (goalId: string): DayRole => {

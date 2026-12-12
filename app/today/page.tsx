@@ -169,7 +169,7 @@ export default async function TodayPage() {
       )}
 
       {/* ── This week ─────────────────────────────────────────────── */}
-      <section className="mx-[18px] mt-4 rounded-2xl border border-line bg-surface p-3.5">
+      <Link href="/week" className="mx-[18px] mt-4 block rounded-2xl border border-line bg-surface p-3.5 hover:border-line-2">
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-sm font-extrabold">{planned > 0 ? h.weekTitle(doneCount, planned) : t.progressScreen.weekTitle}</h2>
           <span className="text-xs text-muted">
@@ -191,7 +191,8 @@ export default async function TodayPage() {
             ))}
           </div>
         )}
-      </section>
+        <div className="mt-2 flex items-center justify-end gap-1 text-xs font-bold text-muted">{t.week.manage}<ForwardIcon size={13} /></div>
+      </Link>
 
       {weekShort && (
         <Link href="/week" className="mx-[18px] mt-2 block rounded-xl border border-ember-line bg-ember-bg px-3.5 py-2.5 text-[13px] hover:border-ember">
