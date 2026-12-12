@@ -6,7 +6,7 @@ import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isoDate } from '@/lib/training/history';
 import { LOCATION_COOKIE, loadPlaces } from '@/lib/training/location';
-import { VARIANT_COOKIE } from '@/lib/training/prefs';
+import { SUPERSET_COOKIE, VARIANT_COOKIE } from '@/lib/training/prefs';
 import { isVariant } from '@/lib/training/styles';
 
 /** Trains at another of the user's places for the rest of today. */
@@ -29,6 +29,15 @@ export async function pickVariant(formData: FormData) {
   const jar = await cookies();
   jar.set(VARIANT_COOKIE, `${v}|${isoDate(new Date())}`, { httpOnly: true, sameSite: 'lax', maxAge: 86_400, path: '/' });
   revalidatePath('/today');
+  revalidatePath('/today/plan');
+}
+
+/** Today's workout as supersets, or as usual. */
+export async function pickSupersets(formData: FormData) {
+  await requireUserId();
+  const jar = await cookies();
+  if (formData.get('ss') === '1') jar.set(SUPERSET_COOKIE, `1|${isoDate(new Date())}`, { httpOnly: true, sameSite: 'lax', maxAge: 86_400, path: '/' });
+  else jar.delete(SUPERSET_COOKIE);
   revalidatePath('/today/plan');
 }
 

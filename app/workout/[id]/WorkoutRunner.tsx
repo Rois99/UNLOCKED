@@ -17,6 +17,7 @@ import { feedback } from '@/lib/exercises/feedback';
 import Brief from '@/components/workout/Brief';
 import { AboutSheet, NextUp, Rest, SetDone, type Saved } from '@/components/workout/Interludes';
 import Tabata from '@/components/workout/Tabata';
+import { nextOfPair } from '@/lib/training/supersets';
 import { TABATA } from '@/lib/training/styles';
 import { stepWeight } from '@/lib/training/loads';
 
@@ -49,6 +50,8 @@ export type RunnerExercise = {
   primaryDb:    string | null;
   guide:        ExerciseGuide;
   why:          string;
+  /** Supersets: the other exercise of this one's pair (row id). */
+  partner?:     string | null;
 };
 
 interface Props {
@@ -91,7 +94,11 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
 
   // Swapped rows stay in the data (for history) but are hidden.
   const visible = merged.filter((e) => e.status !== 'swapped');
-  const current = visible.find((e) => e.status === 'pending') ?? null;
+  // Supersets: inside a pair, the exercise with fewer sets logged goes next.
+  const first = visible.find((e) => e.status === 'pending') ?? null;
+  const mate = first?.partner ? visible.find((e) => e.id === first.partner && e.status === 'pending') ?? null : null;
+  const count = (e: typeof first) => ({ id: e!.id, done: e!.sets.filter((s) => s.actual !== null).length, left: e!.sets.filter((s) => s.actual === null).length });
+  const current = first && mate ? (nextOfPair(count(first), count(mate)) === mate.id ? mate : first) : first;
   const index   = current ? visible.indexOf(current) : visible.length - 1;
   const nextSet = current?.sets.find((s) => s.actual === null) ?? null;
   const left    = visible.filter((e) => e.status === 'pending').length;
@@ -175,7 +182,14 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   const afterDone = useCallback(() => {
     if (!saved) return;
     if (saved.finishes) { run(() => finishWorkout(workoutId)); return; }
-    const secs = saved.exercise.restSeconds;
+    // Supersets: straight to the partner after the first of the pair; after
+    // the second, one rest (the longer of the two).
+    const mateEx = saved.exercise.partner ? merged.find((e) => e.id === saved.exercise.partner) : undefined;
+    const mateLeft = mateEx && mateEx.status === 'pending' ? mateEx.sets.filter((s) => s.actual === null).length : 0;
+    const mineDone = saved.exercise.sets.filter((s) => s.actual !== null).length + 1;
+    const mateDone = mateEx ? mateEx.sets.filter((s) => s.actual !== null).length : 0;
+    if (mateEx && mateLeft > 0 && mateDone < mineDone) { setPrevDone(saved.exercise); setScreen('next'); return; }
+    const secs = mateEx && mateLeft > 0 ? Math.max(saved.exercise.restSeconds, mateEx.restSeconds) : saved.exercise.restSeconds;
     if (secs > 0) { setRest({ endsAt: nowMs() + secs * 1000, total: secs }); setScreen('rest'); }
     else goOn();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,7 +198,8 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
   /** Out of rest: back to the same exercise, or the transition to the next one. */
   const goOn = useCallback(() => {
     setRest(null);
-    if (saved && current && current.id !== saved.exercise.id) { setPrevDone(saved.exercise); setScreen('next'); }
+    // Back to the other half of a superset after the rest: no transition screen.
+    if (saved && current && current.id !== saved.exercise.id && current.id !== saved.exercise.partner) { setPrevDone(saved.exercise); setScreen('next'); }
     else setScreen('set');
   }, [saved, current]);
 
@@ -268,6 +283,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     return (
       <>
         <NextUp prev={prevDone} next={current} index={index} count={visible.length} segments={exSegments}
+          superset={Boolean(prevDone && prevDone.partner === current.id && prevDone.status !== 'done')}
           locale={locale} d={d} onGo={() => setScreen('set')} onExit={() => setSheet('leave')} />
         {overlays}
       </>

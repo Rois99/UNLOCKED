@@ -8,11 +8,12 @@ import { localName } from '@/lib/i18n/dictionaries';
 import { demoFor } from '@/lib/exercises/demos';
 import { planWorkout } from '@/lib/training/plan';
 import { todaysLocation } from '@/lib/training/location';
-import { todaysVariant } from '@/lib/training/prefs';
+import { supersetsReady, todaysSupersets, todaysVariant } from '@/lib/training/prefs';
+import { pairExercises, supersetMinutes } from '@/lib/training/supersets';
 import { PER_HAND, STYLES, estimateMinutes, type Variant } from '@/lib/training/styles';
 import { clock } from '@/lib/time';
 import { startWorkout } from '@/app/workout/actions';
-import { pickVariant, saveBodyWeight } from '../actions';
+import { pickSupersets, pickVariant, saveBodyWeight } from '../actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -45,6 +46,27 @@ export default async function TodayPlanPage() {
     sets: r.sets, planned: r.planned, rest: r.stage.rest_seconds, measure: r.exercise.measure_type, tabata: r.role === 'tabata',
   })));
   const loseWeight = current.bodyGoal === 'lose_weight';
+
+  // Supersets: pairs of different muscles (opposing ones first), one rest per pair.
+  const [ssReady, ssOn] = await Promise.all([supersetsReady(), todaysSupersets()]);
+  const rowKey = (i: number) => String(i);
+  const partner = current.variant === 'tabata' ? new Map<string, string>() : pairExercises(current.rows.map((r, i) => ({
+    id: rowKey(i), muscle: r.exercise.primary_muscle, secondary: r.exercise.secondary_muscles ?? [], tabata: r.role === 'tabata', equipment: r.exercise.equipment,
+  })));
+  const canSuperset = ssReady && partner.size > 0;
+  const workOf = (r: (typeof current.rows)[number]) => (r.exercise.measure_type.startsWith('seconds') ? r.planned : r.planned * 3) * (r.exercise.measure_type.endsWith('per_side') ? 2 : 1);
+  const ssMinutes = supersetMinutes(current.rows.map((r, i) => ({ id: rowKey(i), sets: r.sets, work: workOf(r), rest: r.stage.rest_seconds })), partner);
+  const plainMinutes = minutesOf(current);
+  const useSs = canSuperset && ssOn;
+  // Letters for the pairs: A1 / A2, B1 / B2 …
+  const pairTag = new Map<string, string>();
+  let letter = 0;
+  current.rows.forEach((_, i) => {
+    const k = rowKey(i), p = partner.get(k);
+    if (!p || pairTag.has(k)) return;
+    const L = String.fromCharCode(65 + letter++);
+    pairTag.set(k, `${L}1`); pairTag.set(p, `${L}2`);
+  });
 
   return (
     <AppShell active="today" nav={t.nav}>
@@ -138,6 +160,7 @@ export default async function TodayPlanPage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
+                      {useSs && pairTag.has(rowKey(i)) && <span className="flex-none rounded-md bg-ember px-1.5 py-0.5 text-[10px] font-black text-ink">{pairTag.get(rowKey(i))}</span>}
                       <span className="truncate text-sm font-extrabold">{exName(r.exercise)}</span>
                       <span className={`flex-none rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                         r.role === 'main' ? 'bg-ember-bg text-ember-2' : r.role === 'tabata' ? 'bg-gold-bg text-gold' : 'bg-raised text-muted'}`}>
@@ -155,9 +178,30 @@ export default async function TodayPlanPage() {
             );
           })}
         </ol>
+        {canSuperset && (
+          <div className="mt-3">
+            <h3 className="text-sm font-extrabold">{s.superset.title}</h3>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {([false, true] as const).map((on) => (
+                <form key={String(on)} action={pickSupersets}>
+                  <input type="hidden" name="ss" value={on ? '1' : '0'} />
+                  <button type="submit" aria-pressed={useSs === on}
+                    className={`press flex w-full flex-col items-start rounded-2xl border p-3 text-start ${useSs === on ? 'border-ember bg-ember-bg' : 'border-line bg-surface hover:border-line-2'}`}>
+                    <span className="text-[15px] font-black">{on ? s.superset.on : s.superset.off}</span>
+                    <span className="mt-0.5 text-[11px] text-soft">{p.minutes(on ? ssMinutes : plainMinutes)}</span>
+                  </button>
+                </form>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] leading-snug text-muted">{s.superset.hint}</p>
+          </div>
+        )}
+        {ssReady && !canSuperset && current.variant !== 'tabata' && current.rows.length > 1 && (
+          <p className="mt-3 text-[11px] leading-snug text-muted">{s.superset.none}</p>
+        )}
         {current.rows.length > 0 && (
           <SlideToStart action={startWorkout} label={p.start} opened={t.todayCard.opened} aria={t.todayCard.slideAria}
-            hidden={{ variant: current.variant }} />
+            hidden={{ variant: current.variant, ss: useSs ? '1' : '0' }} />
         )}
       </section>
 

@@ -60,7 +60,7 @@ export async function applyDays(days: number[]) {
  * loses a day (the last planned one still ahead, else a missed one) and the
  * next regular workout covers two days of the split.
  */
-export async function mergeTwo() {
+export async function mergeTwo(formData?: FormData) {
   const userId = await requireUserId();
   const now = new Date();
   const sunday = weekStart(now).getTime();
@@ -72,7 +72,10 @@ export async function mergeTwo() {
   if (bal.owed < 2) done('/week');
   const ahead = plan.days.filter((d) => d > today && !doneDays.includes(d));
   const missed = plan.days.find((d) => d < today && !doneDays.includes(d));
-  const drop = ahead.length > 0 ? ahead[ahead.length - 1] : missed;
+  // The day the user picked to free (e.g. a busy Sunday), else the last one ahead.
+  const asked = Number(formData?.get('drop'));
+  const pickable = plan.days.filter((d) => !doneDays.includes(d));
+  const drop = pickable.includes(asked as never) ? asked : ahead.length > 0 ? ahead[ahead.length - 1] : missed;
   if (drop === undefined) done('/week');
   await supabaseAdmin.from('schedule_overrides').upsert({
     user_id: userId, week_start: isoDate(weekStart(now)), training_days: plan.days.filter((d) => d !== drop), merge_pending: true,

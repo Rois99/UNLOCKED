@@ -22,3 +22,5 @@ update its line here.
 
 Open: a coach or physiologist should sign off on the exercise content and
 the numbers above before a wider launch.
+| Supersets (`supersets.ts`) | Optional per workout (not Tabata). Two exercises back to back, then one rest; pairs need different primary muscles and patterns, push+pull scored best. Rest after a pair = the longer of the two rests. | Zhang, Weakley et al. 2025, Sports Medicine meta-analysis: supersets cut session time by about a third with similar volume load and adaptations, at a higher perceived effort. Agonist-antagonist pairs keep reps (Robbins et al. 2010); same-muscle pairs lose volume, so they are never paired. |
+| Station rule (`supersets.ts` `stationOf`) | Pairs only at the same spot: bar/dip-bar/rings together, bench/barbell together; floor and handheld-dumbbell work fits anywhere. 15 s switch time counted. | Practical: the time gain of a superset disappears if you walk between stations, so pairs that need moving are not offered. |

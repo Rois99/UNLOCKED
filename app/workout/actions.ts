@@ -10,7 +10,7 @@ import {
   applyProgression, closeStaleWorkouts, createWorkout, fits, insertExercise, loadContent, lastPerformances, loadFitContext, openAccessories,
 } from '@/lib/training/plan';
 import { todaysLocation } from '@/lib/training/location';
-import { todaysVariant } from '@/lib/training/prefs';
+import { todaysVariant, todaysSupersets } from '@/lib/training/prefs';
 import { isVariant } from '@/lib/training/styles';
 import { accessoryValue } from '@/lib/training/rules';
 import type { BodyArea, EndReason, Feedback, SwapReason } from '@/types';
@@ -62,8 +62,9 @@ export async function startWorkout(formData?: FormData) {
   // The workout picked on the preview, else today's pick, else the default style.
   const asked = formData?.get('variant');
   const variant = isVariant(asked) ? asked : await todaysVariant();
+  const supersets = formData?.get('ss') != null ? formData.get('ss') === '1' : await todaysSupersets();
   const id = await createWorkout(user.id, t.planTexts, (ex) => localName(ex, locale), {
-    short, locationId: await todaysLocation(user.id), language: locale === 'he' ? 'he' : 'en', variant, styleTexts: t.styles.plan,
+    short, locationId: await todaysLocation(user.id), language: locale === 'he' ? 'he' : 'en', variant, styleTexts: t.styles.plan, supersets,
   });
   redirect(`/workout/${id}`);
 }

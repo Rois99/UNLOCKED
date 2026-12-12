@@ -55,6 +55,19 @@ export const loadExtraWeek = cache(async (userId: string): Promise<string[]> => 
 });
 
 export const VARIANT_COOKIE = 'variant';
+export const SUPERSET_COOKIE = 'ss';
+
+/** The user chose supersets for today's workout. */
+export async function todaysSupersets(): Promise<boolean> {
+  const jar = await cookies();
+  return jar.get(SUPERSET_COOKIE)?.value === `1|${isoDate(new Date())}`;
+}
+
+/** The supersets column exists (its migration ran). */
+export const supersetsReady = cache(async (): Promise<boolean> => {
+  const { error } = await supabaseAdmin.from('workouts').select('supersets').limit(1);
+  return !error;
+});
 
 /** The variant the user picked for today, if any. */
 export async function todaysVariant(): Promise<Variant | null> {

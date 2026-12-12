@@ -93,6 +93,13 @@ export const stylesEn = {
       dayNote: 'Focus today: more sets and support exercises for these muscles.',
       fewDays: 'With fewer than 5 days, some muscles get only one day a week here. Automatic is better for you.',
     },
+    superset: {
+      title: 'How to do it?',
+      off: 'As usual',
+      on: 'Supersets',
+      none: 'No supersets today: every exercise works the same muscles, and pairing them would cost volume.',
+      hint: 'Supersets: two exercises for different muscles back to back (A1 then A2), then one rest. About a third less time, same results (Zhang, Weakley et al. 2025). It feels harder.',
+    },
     extra: {
       title: 'Extra workout',
       sub: 'Built now from what you trained this week and today. Pick how hard, then one of the options.',
@@ -233,6 +240,13 @@ export const stylesHe: typeof stylesEn = {
       days: { pull: 'יום משיכה', push: 'יום דחיפה', legs: 'יום רגליים', upper: 'יום פלג גוף עליון', lower: 'יום רגליים ובטן' },
       dayNote: 'הדגש היום: יותר סטים ותרגילי עזר לשרירים האלה.',
       fewDays: 'בפחות מ-5 ימים, חלק מהשרירים יקבלו כאן רק יום אחד בשבוע. האוטומטי עדיף לך.',
+    },
+    superset: {
+      title: 'איך לבצע?',
+      off: 'רגיל',
+      on: 'סופר-סטים',
+      none: 'היום אין סופר-סטים: כל התרגילים עובדים על אותם שרירים, וזיווג שלהם היה פוגע בנפח.',
+      hint: 'סופר-סט: שני תרגילים לשרירים שונים ברצף (A1 ואז A2), ואז מנוחה אחת. בערך שליש פחות זמן ואותן תוצאות (Zhang, Weakley ועמיתים, 2025). מרגיש קשה יותר.',
     },
     extra: {
       title: 'אימון נוסף',

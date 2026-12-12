@@ -104,6 +104,7 @@ export const flowEn = {
       startIn:   (n: number) => `Starting in ${n}`,
       go:        'Let’s go!',
       hold:      'Wait',
+      supersetLine: (name: string) => `${name}: set logged. Superset: straight on, no rest`,
     },
     library: {
       title:     'Exercise library',
@@ -217,6 +218,7 @@ export const flowHe: FlowDictionary = {
       startIn:   (n) => `מתחילים בעוד ${n}`,
       go:        'יאללה, מתחילים!',
       hold:      'רגע',
+      supersetLine: (name) => `${name}: הסט נרשם. סופר-סט: ממשיכים ישר, בלי מנוחה`,
     },
     library: {
       title:     'ספריית התרגילים',

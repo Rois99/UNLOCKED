@@ -212,8 +212,10 @@ export function Rest({ after, next, nextSetNumber, endsAt, total, locale, d, onA
 
 // ── Next exercise ───────────────────────────────────────────────────────────
 
-export function NextUp({ prev, next, index, count, segments, locale, d, onGo, onExit }: {
+export function NextUp({ prev, next, index, count, segments, locale, d, onGo, onExit, superset }: {
   prev: RunnerExercise | null; next: RunnerExercise; index: number; count: number;
+  /** The other half of a superset: no rest, straight on. */
+  superset?: boolean;
   segments: ('done' | 'current' | 'todo')[]; locale: Locale; d: Dictionary; onGo: () => void; onExit: () => void;
 }) {
   const t = d.flow.next;
@@ -252,7 +254,7 @@ export function NextUp({ prev, next, index, count, segments, locale, d, onGo, on
       {prev && (
         <div className="fade-up mt-4 flex items-center justify-center gap-1.5 text-[13px] text-soft">
           <span className="flex size-5 items-center justify-center rounded-full bg-ember text-[11px] text-ink">✓</span>
-          {t.doneLine(prev.name, prevTotal, d.workout.unit[prev.measure])}
+          {superset ? t.supersetLine(prev.name) : t.doneLine(prev.name, prevTotal, d.workout.unit[prev.measure])}
         </div>
       )}
 

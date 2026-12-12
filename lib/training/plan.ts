@@ -225,6 +225,8 @@ export type PlanOptions = {
   /** Today's variant: a style or Tabata. Missing = the user's default style. */
   variant?: Variant | null;
   styleTexts?: StyleTexts;
+  /** Do the workout as supersets (pairs of different muscles). */
+  supersets?: boolean;
 };
 
 /**
@@ -623,16 +625,16 @@ export async function createWorkout(
   }
 
   const today = isoDate(new Date());
-  const { data: workout, error } = await supabaseAdmin
-    .from('workouts')
-    .insert({
-      user_id: userId, scheduled_date: today, status: 'in_progress', started_at: new Date().toISOString(),
-      location_id: locationId, generator, explanation,
-      // Only after the styles migration: the columns do not exist before it.
-      ...(plan.v2 ? { kind: plan.variant === 'tabata' ? 'tabata' : 'regular', style: plan.variant } : {}),
-    })
-    .select('id')
-    .single();
+  const base = {
+    user_id: userId, scheduled_date: today, status: 'in_progress', started_at: new Date().toISOString(),
+    location_id: locationId, generator, explanation,
+    // Only after the styles migration: the columns do not exist before it.
+    ...(plan.v2 ? { kind: plan.variant === 'tabata' ? 'tabata' : 'regular', style: plan.variant } : {}),
+  };
+  const ss = Boolean(opts.supersets) && plan.variant !== 'tabata';
+  let { data: workout, error } = await supabaseAdmin.from('workouts').insert(ss ? { ...base, supersets: true } : base).select('id').single();
+  // Before the supersets migration: the usual workout.
+  if (error && ss) ({ data: workout, error } = await supabaseAdmin.from('workouts').insert(base).select('id').single());
   if (error || !workout) throw new Error(error?.message ?? 'Could not create workout');
   // The merge is used up by this workout.
   if ('merged' in plan && plan.merged) {

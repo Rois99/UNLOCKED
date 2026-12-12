@@ -28,6 +28,8 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const names = (days: number[]) => days.map((d) => t.weekdays[d]).join(', ');
   // Merging needs two workouts still to do this week and its migration.
   const canMerge = plan.mergeReady && !plan.mergePending && bal.owed >= 2;
+  // Days the user can free by merging: planned days not trained yet.
+  const freeable = (plan.days as number[]).filter((d) => !doneDays.includes(d));
 
   // Moving today's workout: later days of this week that are not planned yet.
   const planned = plan.days as number[];
@@ -69,7 +71,18 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <section className={card}>
           <h2 className="text-base font-extrabold">{wk.mergeTitle}</h2>
           <p className="mt-1 text-xs leading-normal text-muted">{wk.mergeBody}</p>
-          <form action={mergeTwo}><button className="mt-3 h-11 w-full rounded-xl bg-paper text-sm font-extrabold text-ink">{wk.merge}</button></form>
+          <form action={mergeTwo} className="mt-3">
+            <p className="text-xs font-bold text-soft">{wk.mergeWhich}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {freeable.map((d, i) => (
+                <label key={d} className="relative">
+                  <input type="radio" name="drop" value={d} defaultChecked={i === freeable.length - 1} className="peer sr-only" />
+                  <span className={`${pill} px-3.5`}>{t.weekdays[d]}</span>
+                </label>
+              ))}
+            </div>
+            <button className="mt-3 h-11 w-full rounded-xl bg-paper text-sm font-extrabold text-ink">{wk.merge}</button>
+          </form>
         </section>
       )}
 
