@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { isLocale } from '@/lib/i18n/dictionaries';
 import { EQUIPMENT_KEYS, SESSION_MINUTES } from '@/lib/onboarding';
+import { DUMBBELL_SIZES, KETTLEBELL_SIZES } from '@/lib/training/loads';
 import type { BodyArea, Visibility } from '@/types';
 import LanguageSwitch from './LanguageSwitch';
 import SoundSwitch from './SoundSwitch';
@@ -114,6 +115,32 @@ export default async function SettingsPage() {
                         </label>
                       ))}
                     </div>
+                    <input type="hidden" name="weights" value="1" />
+                    <details className="mt-3 rounded-xl border border-line-2 px-3 py-2" open={p.equipment.includes('dumbbells') && p.dumbbells.length === 0}>
+                      <summary className="cursor-pointer text-[13px] font-bold">
+                        {t.styles.owned.title}
+                        {p.dumbbells.length > 0 && <span className="ms-1.5 font-normal text-muted">{p.dumbbells.join(' · ')} {t.styles.runner.kg}</span>}
+                      </summary>
+                      <p className="mt-1 text-xs text-muted">{t.styles.owned.body}</p>
+                      <p className="mt-2 text-xs font-bold text-soft">{t.equipment.dumbbells}</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {DUMBBELL_SIZES.map((w) => (
+                          <label key={w}>
+                            <input type="checkbox" name="dkg" value={w} defaultChecked={p.dumbbells.includes(w)} className={check} />
+                            <span className={`${pill} min-w-11 px-2 text-[13px]`} dir="ltr">{w}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs font-bold text-soft">{t.equipment.kettlebell}</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {KETTLEBELL_SIZES.map((w) => (
+                          <label key={w}>
+                            <input type="checkbox" name="kkg" value={w} defaultChecked={p.kettlebells.includes(w)} className={check} />
+                            <span className={`${pill} min-w-11 px-2 text-[13px]`} dir="ltr">{w}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </details>
                     <button className={saveBtn}>{pl.save}</button>
                   </form>
                   {!p.isDefault && (

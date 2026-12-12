@@ -18,6 +18,7 @@ import Brief from '@/components/workout/Brief';
 import { AboutSheet, NextUp, Rest, SetDone, type Saved } from '@/components/workout/Interludes';
 import Tabata from '@/components/workout/Tabata';
 import { TABATA } from '@/lib/training/styles';
+import { stepWeight } from '@/lib/training/loads';
 
 export type RunnerExercise = {
   id:           string;
@@ -35,6 +36,9 @@ export type RunnerExercise = {
   loaded:       boolean;
   weightStep:   number;
   perHand:      boolean;
+  /** The dumbbells or kettlebells the user owns (kg); empty = any weight by the step. */
+  owned:        number[];
+  minWeight:    number;
   status:       ExerciseStatus;
   restSeconds:  number;
   sets:         { id: string; number: number; planned: number; actual: number | null; plannedWeight: number | null; actualWeight: number | null }[];
@@ -120,7 +124,7 @@ export default function WorkoutRunner({ workoutId, startedAt, exercises, locale,
     if (!nextSet || weight === null || !current) return;
     unlockAudio();
     sounds.tap();
-    const next = Math.max(0, Math.min(500, Math.round((weight + dir * current.weightStep) * 10) / 10));
+    const next = Math.min(500, stepWeight(weight, dir, current.owned, current.weightStep, current.minWeight));
     setWeightEdits({ ...weightEdits, [nextSet.id]: next });
   };
   const bump = (delta: number) => {

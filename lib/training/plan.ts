@@ -22,9 +22,12 @@ import {
   type BodyGoal, type Style, type Variant,
 } from '@/lib/training/styles';
 import { loadPrefs, loadTabataWeek } from '@/lib/training/prefs';
+import { bodyWeight, estimateStrength, estimateWeight, ownedFor, snapDown, stepWeight, type Strength } from '@/lib/training/loads';
+import { bestSets } from '@/lib/training/history';
 import type { BodyArea, Exercise, ExerciseCategory, ExerciseRole, Feedback, GoalAccessory, PoolEntry, ProgressionStage, UserGoal } from '@/types';
 
 export type FitContext = { equipment: string[] | null; frozen: BodyArea[] };
+export type Inventory = { dumbbells: number[]; kettlebells: number[] };
 
 /** A full gym has everything the other equipment keys name. */
 const IN_A_GYM = ['pull_up_bar', 'parallel_bars', 'band', 'bench', 'rings', 'dumbbells', 'barbell', 'kettlebell'];
@@ -38,7 +41,8 @@ export function fits(ex: Pick<Exercise, 'equipment' | 'body_areas'>, ctx: FitCon
 }
 
 export async function loadFitContext(userId: string, locationId?: string | null) {
-  const locQuery = supabaseAdmin.from('training_locations').select('id, equipment').eq('user_id', userId);
+  // '*' so the owned weights come along once their columns exist, without breaking before.
+  const locQuery = supabaseAdmin.from('training_locations').select('*').eq('user_id', userId);
   const [{ data: loc }, { data: frozen }] = await Promise.all([
     locationId ? locQuery.eq('id', locationId).maybeSingle() : locQuery.eq('is_default', true).maybeSingle(),
     supabaseAdmin.from('frozen_areas').select('area').eq('user_id', userId).is('released_at', null),
@@ -49,6 +53,11 @@ export async function loadFitContext(userId: string, locationId?: string | null)
       equipment: (loc?.equipment as string[] | undefined) ?? null,
       frozen:    (frozen ?? []).map((f) => f.area as BodyArea),
     } satisfies FitContext,
+    /** Dumbbells and kettlebells the user owns at this place (kg each); empty = not listed. */
+    inventory: {
+      dumbbells:   ((loc?.dumbbell_kg as (number | string)[] | undefined) ?? []).map(Number),
+      kettlebells: ((loc?.kettlebell_kg as (number | string)[] | undefined) ?? []).map(Number),
+    } satisfies Inventory,
   };
 }
 
@@ -230,7 +239,7 @@ export type PlanOptions = {
  *  4. After a long break everything starts at the bottom of the stage range.
  */
 export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex: Exercise) => string, opts: PlanOptions = {}) {
-  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek] = await Promise.all([
+  const [{ data: goals }, content, fit, history, week, attempts, prefs, tabataWeek, { data: profile }] = await Promise.all([
     supabaseAdmin.from('user_goals').select('*').eq('user_id', userId).is('archived_at', null).order('priority'),
     loadContent(),
     loadFitContext(userId, opts.locationId),
@@ -239,6 +248,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     loadAttempts(userId),
     loadPrefs(userId),
     loadTabataWeek(userId),
+    supabaseAdmin.from('profiles').select('weight_kg, height_m').eq('id', userId).maybeSingle(),
   ]);
   const active = (goals ?? []) as UserGoal[];
   const now = new Date();
@@ -257,7 +267,18 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     for (const id of w.tabata ?? []) lastDone.set(id, Date.parse(w.finishedAt));
   }
   const lastFinishedAt = history.length > 0 ? history[history.length - 1].finishedAt : null;
+
+  // What the user can do with their own body: best set ever, and the opening-check numbers.
+  const body = bodyWeight(profile?.weight_kg == null ? null : Number(profile.weight_kg), profile?.height_m == null ? null : Number(profile.height_m));
+  const bestReps = new Map(bestSets(history));
+  for (const g of active) {
+    const st = content.stages.find((x) => x.goal_id === g.goal_id && x.stage === g.current_stage);
+    if (st && g.baseline_value) bestReps.set(st.exercise_id, Math.max(bestReps.get(st.exercise_id) ?? 0, g.baseline_value));
+  }
+  const loadCtx: LoadCtx = { v2: content.v2, strength: estimateStrength(body.kg, bestReps), inventory: fit.inventory };
   const meta = {
+    bodyKg: body.kg, bodyKnown: body.known,
+    ownedListed: fit.inventory.dumbbells.length + fit.inventory.kettlebells.length > 0,
     variant, defaultStyle, weightsHere, bodyGoal: prefs.bodyGoal, tabataAvailable, v2: content.v2,
     tabataDoneThisWeek: tabataWeek.count, prefsReady: prefs.ready,
   };
@@ -325,6 +346,13 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
     notes.push(texts.rotation(picks.map((p) => exName(p.exercise)).join(', ')));
   }
 
+  // The weights variant keeps the two highest-priority goals' main exercises; the
+  // other goals are trained with weights instead (their accessories stay open).
+  const accPicks = picks;
+  const weightsFit = [...content.exById.values()].some((e) => e.category === 'gym' && fits(e, fit.ctx));
+  if (style === 'gym' && weightsFit && picks.length > 2) picks = [...picks].sort((a, b) => a.goal.priority - b.goal.priority).slice(0, 2);
+  const droppedMains = accPicks.length - picks.length;
+
   const lasts = await lastPerformances(userId, picks.map((p) => p.exercise.id));
   const lastFinished = history.length > 0 ? history[history.length - 1].finishedAt : null;
   const longBreak = (daysSince(lastFinished, now) ?? 0) >= LONG_BREAK_DAYS;
@@ -369,7 +397,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   // Gaining mass in the mixed style leans on the weights, like the gym style.
   const accessoryStyle: Style = rules.preferLoaded && style === 'mixed' ? 'gym' : style;
   let gymWanted = false, gymFound = false;
-  const options = picks.flatMap((p) => {
+  const options = accPicks.flatMap((p) => {
     const main = rows.find((r) => r.goalId === p.goal.goal_id);
     const open = openAccessories(p.goal.goal_id, p.goal.current_stage, main?.planned ?? null, content.accessories, content.exById, fit.ctx)
       .filter((a) => !mainIds.has(a.exercise_id) && !rest.has(content.exById.get(a.exercise_id)!.primary_muscle))
@@ -389,8 +417,8 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
   });
   if (gymWanted && !gymFound && st) notes.push(st.gymNoEquipment);
   // The gym variant fits one more accessory: that is where the weights are.
-  const budget = accessoryBudget(week.minutes) + (style === 'gym' && gymFound ? 1 : 0);
-  const picked = pickAccessories(picks.map((p) => p.goal.goal_id), options, budget, setsByMuscle);
+  const budget = accessoryBudget(week.minutes) + (style === 'gym' && gymFound ? 1 + droppedMains : 0);
+  const picked = pickAccessories(accPicks.map((p) => p.goal.goal_id), options, budget, setsByMuscle);
   // Options come out sorted (least recently done first), so the swap takes the best of the other kind.
   const sorted = [...options].sort((a, b) => (a.lastDoneAt ?? -1) - (b.lastDoneAt ?? -1) || a.sortOrder - b.sortOrder);
   const chosen = accessoryStyle === 'mixed'
@@ -427,7 +455,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
       goal_id: a.goal_id, stage: 0, exercise_id: a.exercise_id, sets, target_min: a.target_min,
       target_max: a.target_max, rest_seconds: adjustRest(a.rest_seconds, rules), advance_rule: null, regress_rule: null, notes: null,
     };
-    rows.push({ exercise, goalId: a.goal_id, stage, planned, sets, role: 'accessory', ...loadFor(exercise, last, stage, content.v2) });
+    rows.push({ exercise, goalId: a.goal_id, stage, planned, sets, role: 'accessory', ...loadFor(exercise, last, stage, loadCtx) });
   }
   for (const x of extras) {
     const exercise = content.exById.get(x.exercise_id)!;
@@ -443,7 +471,7 @@ export async function planWorkout(userId: string, texts: PlanTexts, exName: (ex:
       goal_id: '', stage: 0, exercise_id: x.exercise_id, sets, target_min: x.target_min, target_max: x.target_max,
       rest_seconds: adjustRest(x.rest_seconds, rules), advance_rule: null, regress_rule: null, notes: null,
     };
-    rows.push({ exercise, goalId: null, stage, planned, sets, role: 'extra', ...loadFor(exercise, last, stage, content.v2) });
+    rows.push({ exercise, goalId: null, stage, planned, sets, role: 'extra', ...loadFor(exercise, last, stage, loadCtx) });
   }
 
   // 7. Weight loss: one Tabata block to finish a long enough session.
@@ -479,17 +507,31 @@ function tabataStage(exerciseId: string): ProgressionStage {
   };
 }
 
-/** Planned weight and reps of a loaded exercise (double progression); nothing for bodyweight ones. */
-function loadFor(ex: Exercise, last: LastPerformance | null, range: { target_min: number; target_max: number }, v2: boolean) {
-  if (!v2 || !ex.loaded) return {};
+type LoadCtx = { v2: boolean; strength: Strength; inventory: Inventory };
+
+/**
+ * Planned weight and reps of a loaded exercise; nothing for bodyweight ones.
+ * First time: estimated from the user's bodyweight strength (lib/training/loads).
+ * After that: double progression (styles.nextLoad). Always on a weight the user owns.
+ */
+function loadFor(ex: Exercise, last: LastPerformance | null, range: { target_min: number; target_max: number }, c: LoadCtx) {
+  if (!c.v2 || !ex.loaded) return {};
   const step = ex.weight_step ?? 2.5;
+  const owned = ownedFor(ex.equipment, c.inventory);
+  const minimum = ex.equipment.includes('barbell') ? 20 : step;
+  if (!last || last.weight === null) {
+    const est = estimateWeight(ex.id, range.target_min, c.strength) ?? ex.start_weight ?? step * 4;
+    return { weight: snapDown(est, owned, step, minimum), planned: range.target_min };
+  }
   const next = nextLoad({
-    last: last ? { weight: last.weight, reps: last.values } : null,
-    feltEasy: Boolean(last && (last.feedback === 'easy' || last.workoutFeedback === 'easy')),
-    feltHard: Boolean(last && last.hardInARow > 0),
-    range, start: ex.start_weight ?? step * 4, step,
+    last: { weight: last.weight, reps: last.values },
+    feltEasy: last.feedback === 'easy' || last.workoutFeedback === 'easy',
+    feltHard: last.hardInARow > 0,
+    range, start: last.weight, step,
   });
-  return { weight: next.weight, planned: next.reps };
+  const dir = next.weight > last.weight ? 1 : next.weight < last.weight ? -1 : 0;
+  const weight = dir === 0 ? snapDown(last.weight, owned, step, minimum) : stepWeight(last.weight, dir, owned, step, minimum);
+  return { weight, planned: next.reps };
 }
 
 /** Creates today's workout for the user (status in_progress) and returns its id. */

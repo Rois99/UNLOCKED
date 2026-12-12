@@ -6,6 +6,7 @@ import { requireUserId } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
 import { EQUIPMENT_KEYS, SESSION_MINUTES } from '@/lib/onboarding';
+import { DUMBBELL_SIZES, KETTLEBELL_SIZES } from '@/lib/training/loads';
 import type { BodyArea, Visibility } from '@/types';
 
 const AREAS: BodyArea[] = ['shoulder', 'elbow', 'wrist', 'lower_back', 'hip', 'knee', 'ankle', 'neck'];
@@ -32,6 +33,19 @@ function placeFields(formData: FormData) {
   return { name, equipment };
 }
 
+/** The dumbbells and kettlebells ticked for a place (kg each), only known sizes. */
+function weightFields(formData: FormData) {
+  const pick = (key: string, sizes: number[]) =>
+    [...new Set(formData.getAll(key).map(Number))].filter((w) => sizes.includes(w)).sort((a, b) => a - b);
+  return { dumbbell_kg: pick('dkg', DUMBBELL_SIZES), kettlebell_kg: pick('kkg', KETTLEBELL_SIZES) };
+}
+
+/** Saved apart from the rest: the columns exist only after the owned-weights migration. */
+async function saveWeights(userId: string, placeId: string, formData: FormData) {
+  if (formData.get('weights') !== '1') return;
+  await supabaseAdmin.from('training_locations').update(weightFields(formData)).eq('id', placeId).eq('user_id', userId);
+}
+
 /** Adds a training place (at most five). The first place becomes the default. */
 export async function addPlace(formData: FormData) {
   const userId = await requireUserId();
@@ -49,6 +63,7 @@ export async function savePlace(placeId: string, formData: FormData) {
   const { name, equipment } = placeFields(formData);
   if (!name) return;
   await supabaseAdmin.from('training_locations').update({ name, equipment }).eq('id', placeId).eq('user_id', userId);
+  await saveWeights(userId, placeId, formData);
   refresh();
 }
 

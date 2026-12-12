@@ -12,7 +12,7 @@ import { todaysVariant } from '@/lib/training/prefs';
 import { PER_HAND, STYLES, estimateMinutes, type Variant } from '@/lib/training/styles';
 import { clock } from '@/lib/time';
 import { startWorkout } from '@/app/workout/actions';
-import { pickVariant } from '../actions';
+import { pickVariant, saveBodyWeight } from '../actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -100,6 +100,23 @@ export default async function TodayPlanPage() {
           <span className="text-xs text-muted">{p.exercises(current.rows.length)} · {p.minutes(minutesOf(current))}</span>
         </div>
         {current.explanation && <p className="mt-1 text-xs leading-normal text-soft">{current.explanation}</p>}
+        {current.rows.some((r) => r.weight != null) && (
+          <p className="mt-1.5 text-xs leading-normal text-muted">
+            {s.body.from(current.bodyKg)}{!current.ownedListed && <> <Link href="/settings#places" className="font-bold text-ember-2">{s.body.noOwned}</Link></>}
+          </p>
+        )}
+        {current.rows.some((r) => r.weight != null) && !current.bodyKnown && (
+          <form action={saveBodyWeight} className="mt-2.5 rounded-2xl border border-ember-line bg-ember-bg p-3">
+            <label htmlFor="kg" className="block text-sm font-extrabold">{s.body.title}</label>
+            <p className="mt-0.5 text-xs text-soft">{s.body.body}</p>
+            <div className="mt-2 flex gap-2">
+              <input id="kg" name="kg" type="number" inputMode="decimal" min={30} max={250} step={0.5} required placeholder="75" dir="ltr"
+                className="h-11 w-24 rounded-xl border border-line-2 bg-ink px-3 text-base text-paper" />
+              <span className="flex items-center text-sm text-muted">{s.body.kg}</span>
+              <button className="ms-auto h-11 rounded-xl bg-ember px-4 text-sm font-black text-ink">{s.body.save}</button>
+            </div>
+          </form>
+        )}
         {current.rows.length === 0 && <p className="mt-3 text-sm text-muted">{p.empty}</p>}
         <ol className="mt-3 space-y-2">
           {current.rows.map((r, i) => {

@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
+import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isoDate } from '@/lib/training/history';
 import { LOCATION_COOKIE, loadPlaces } from '@/lib/training/location';
 import { VARIANT_COOKIE } from '@/lib/training/prefs';
@@ -27,6 +28,16 @@ export async function pickVariant(formData: FormData) {
   if (!isVariant(v)) return;
   const jar = await cookies();
   jar.set(VARIANT_COOKIE, `${v}|${isoDate(new Date())}`, { httpOnly: true, sameSite: 'lax', maxAge: 86_400, path: '/' });
+  revalidatePath('/today');
+  revalidatePath('/today/plan');
+}
+
+/** Body weight for the weight estimates (profiles.weight_kg). */
+export async function saveBodyWeight(formData: FormData) {
+  const userId = await requireUserId();
+  const kg = Number(String(formData.get('kg') ?? '').replace(',', '.'));
+  if (!Number.isFinite(kg) || kg < 30 || kg > 250) return;
+  await supabaseAdmin.from('profiles').update({ weight_kg: Math.round(kg * 10) / 10 }).eq('id', userId);
   revalidatePath('/today');
   revalidatePath('/today/plan');
 }

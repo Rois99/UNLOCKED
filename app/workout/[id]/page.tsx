@@ -10,6 +10,7 @@ import WorkoutRunner, { type RunnerExercise } from './WorkoutRunner';
 import { guideFor } from '@/lib/exercises/library';
 import { parseLook } from '@/lib/avatar';
 import { PER_HAND } from '@/lib/training/styles';
+import { ownedFor } from '@/lib/training/loads';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -84,6 +85,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       loaded:      Boolean(ex.loaded),
       weightStep:  ex.weight_step ?? 2.5,
       perHand:     PER_HAND.has(ex.id),
+      owned:       ownedFor(ex.equipment, fit.inventory),
+      minWeight:   ex.equipment.includes('barbell') ? 20 : 0,
       status:      row.status as ExerciseStatus,
       restSeconds: row.rest_seconds,
       sets: (row.workout_sets as { id: string; set_number: number; planned_value: number | null; actual_value: number | null; planned_weight?: number | string | null; actual_weight?: number | string | null }[])

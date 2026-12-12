@@ -11,13 +11,18 @@ import { parseLocationCookie } from '@/lib/training/rules';
 
 export const LOCATION_COOKIE = 'loc';
 
-export type Place = { id: string; name: string; equipment: string[]; isDefault: boolean };
+export type Place = { id: string; name: string; equipment: string[]; isDefault: boolean; dumbbells: number[]; kettlebells: number[] };
 
 export const loadPlaces = cache(async (userId: string): Promise<Place[]> => {
   const { data } = await supabaseAdmin
-    .from('training_locations').select('id, name, equipment, is_default')
+    .from('training_locations').select('*')
     .eq('user_id', userId).order('is_default', { ascending: false }).order('created_at');
-  return (data ?? []).map((l) => ({ id: l.id, name: l.name, equipment: l.equipment ?? [], isDefault: l.is_default }));
+  return (data ?? []).map((l) => ({
+    id: l.id, name: l.name, equipment: l.equipment ?? [], isDefault: l.is_default,
+    // Missing before the owned-weights migration.
+    dumbbells: ((l.dumbbell_kg ?? []) as (number | string)[]).map(Number),
+    kettlebells: ((l.kettlebell_kg ?? []) as (number | string)[]).map(Number),
+  }));
 });
 
 /** Today's place id when the user picked one today, else null (= the default place). */
