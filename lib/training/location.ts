@@ -8,10 +8,11 @@ import { cookies } from 'next/headers';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isoDate } from '@/lib/training/history';
 import { parseLocationCookie } from '@/lib/training/rules';
+import { parseSpots, type Spots } from '@/lib/training/supersets';
 
 export const LOCATION_COOKIE = 'loc';
 
-export type Place = { id: string; name: string; equipment: string[]; isDefault: boolean; dumbbells: number[]; kettlebells: number[]; stationsClose: boolean | null };
+export type Place = { id: string; name: string; equipment: string[]; isDefault: boolean; dumbbells: number[]; kettlebells: number[]; spots: Spots };
 
 export const loadPlaces = cache(async (userId: string): Promise<Place[]> => {
   const { data } = await supabaseAdmin
@@ -22,8 +23,8 @@ export const loadPlaces = cache(async (userId: string): Promise<Place[]> => {
     // Missing before the owned-weights migration.
     dumbbells: ((l.dumbbell_kg ?? []) as (number | string)[]).map(Number),
     kettlebells: ((l.kettlebell_kg ?? []) as (number | string)[]).map(Number),
-    // Missing before the stations migration (= not asked).
-    stationsClose: typeof l.stations_close === 'boolean' ? l.stations_close : null,
+    // Near/far answers for supersets (missing before their migration = not asked).
+    spots: parseSpots(l.spots, typeof l.stations_close === 'boolean' ? l.stations_close : null),
   }));
 });
 

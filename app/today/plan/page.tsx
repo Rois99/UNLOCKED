@@ -9,11 +9,11 @@ import { demoFor } from '@/lib/exercises/demos';
 import { planWorkout } from '@/lib/training/plan';
 import { loadPlaces, todaysLocation } from '@/lib/training/location';
 import { supersetsReady, todaysSupersets, todaysVariant } from '@/lib/training/prefs';
-import { pairExercises, stationQuestion, supersetMinutes } from '@/lib/training/supersets';
+import { pairExercises, spotQuestion, supersetMinutes } from '@/lib/training/supersets';
 import { PER_HAND, STYLES, estimateMinutes, type Variant } from '@/lib/training/styles';
 import { clock } from '@/lib/time';
 import { startWorkout } from '@/app/workout/actions';
-import { pickSupersets, pickVariant, saveBodyWeight, saveStationsClose } from '../actions';
+import { pickSupersets, pickVariant, saveBodyWeight, saveSpot } from '../actions';
 
 export const dynamic  = 'force-dynamic';
 export const metadata = { title: 'UNLOCKED' };
@@ -56,8 +56,11 @@ export default async function TodayPlanPage() {
     id: rowKey(i), muscle: r.exercise.primary_muscle, secondary: r.exercise.secondary_muscles ?? [], tabata: r.role === 'tabata', equipment: r.exercise.equipment,
   }));
   const tabataDay = current.variant === 'tabata';
-  const partner = tabataDay ? new Map<string, string>() : pairExercises(pairItems, place?.stationsClose === true);
-  const askStations = ssReady && !tabataDay && !!place && place.stationsClose === null && stationQuestion(pairItems);
+  const spots = place?.spots ?? {};
+  const partner = tabataDay ? new Map<string, string>() : pairExercises(pairItems, spots);
+  // The next near/far question that changes today's pairs (one at a time).
+  const askQ = ssReady && !tabataDay && place ? spotQuestion(pairItems, spots) : null;
+  const askStations = askQ !== null;
   const canSuperset = ssReady && partner.size > 0;
   const showSuperset = canSuperset || askStations;
   const workOf = (r: (typeof current.rows)[number]) => (r.exercise.measure_type.startsWith('seconds') ? r.planned : r.planned * 3) * (r.exercise.measure_type.endsWith('per_side') ? 2 : 1);
@@ -201,21 +204,22 @@ export default async function TodayPlanPage() {
                 </form>
               ))}
             </div>
-            {askStations && ssOn && place && (
+            {askQ && ssOn && place && (
               <div className="mt-2 rounded-2xl border border-ember bg-surface p-3">
-                <p className="text-[13px] font-bold leading-snug">{s.superset.stationsAsk}</p>
+                <p className="text-[13px] font-bold leading-snug">{s.superset.spotAsk[askQ]}</p>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  {([true, false] as const).map((close) => (
-                    <form key={String(close)} action={saveStationsClose}>
+                  {([true, false] as const).map((near) => (
+                    <form key={String(near)} action={saveSpot}>
                       <input type="hidden" name="place" value={place.id} />
-                      <input type="hidden" name="close" value={close ? '1' : '0'} />
+                      <input type="hidden" name="q" value={askQ} />
+                      <input type="hidden" name="near" value={near ? '1' : '0'} />
                       <button type="submit" className="press h-11 w-full rounded-xl border border-line-2 text-[13px] font-bold hover:border-ember">
-                        {close ? s.superset.stationsYes : s.superset.stationsNo}
+                        {near ? s.superset.near : s.superset.far}
                       </button>
                     </form>
                   ))}
                 </div>
-                <p className="mt-1.5 text-[11px] leading-snug text-muted">{s.superset.stationsWhy}</p>
+                <p className="mt-1.5 text-[11px] leading-snug text-muted">{s.superset.spotWhy(place.name)}</p>
               </div>
             )}
             <p className="mt-1.5 text-[11px] leading-snug text-muted">{s.superset.hint}</p>

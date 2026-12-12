@@ -115,7 +115,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
     const partner = pairExercises(live.map((e) => {
       const ex = exById.get(e.exerciseId)!;
       return { id: e.id, muscle: ex.primary_muscle, secondary: ex.secondary_muscles ?? [], tabata: e.role === 'tabata', equipment: ex.equipment };
-    }), place?.stationsClose === true);
+    }), place?.spots ?? {});
     for (const e of exercises) e.partner = partner.get(e.id) ?? null;
   }
 

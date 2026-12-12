@@ -8,6 +8,7 @@ import { isoDate } from '@/lib/training/history';
 import { LOCATION_COOKIE, loadPlaces } from '@/lib/training/location';
 import { SUPERSET_COOKIE, VARIANT_COOKIE } from '@/lib/training/prefs';
 import { isVariant } from '@/lib/training/styles';
+import { isSpotQuestion, parseSpots } from '@/lib/training/supersets';
 
 /** Trains at another of the user's places for the rest of today. */
 export async function pickPlace(formData: FormData) {
@@ -43,15 +44,18 @@ export async function pickSupersets(formData: FormData) {
 }
 
 /**
- * The answer to "are the bar and the weights close enough for a superset?",
- * kept on the place (asked once per place). Needs the stations migration.
+ * One near/far answer for a place (supersets), merged into its spots.
+ * Needs the place-spots migration.
  */
-export async function saveStationsClose(formData: FormData) {
+export async function saveSpot(formData: FormData) {
   const userId = await requireUserId();
   const placeId = String(formData.get('place') ?? '');
-  const close = formData.get('close') === '1';
-  if (!placeId) return;
-  await supabaseAdmin.from('training_locations').update({ stations_close: close }).eq('id', placeId).eq('user_id', userId);
+  const q = String(formData.get('q') ?? '');
+  if (!placeId || !isSpotQuestion(q)) return;
+  const { data: place } = await supabaseAdmin.from('training_locations').select('*').eq('id', placeId).eq('user_id', userId).maybeSingle();
+  if (!place) return;
+  const spots = { ...parseSpots(place.spots), [q]: formData.get('near') === '1' };
+  await supabaseAdmin.from('training_locations').update({ spots }).eq('id', placeId).eq('user_id', userId);
   revalidatePath('/today/plan');
   revalidatePath('/settings');
 }

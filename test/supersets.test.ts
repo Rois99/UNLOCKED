@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextOfPair, pairExercises, pairScore, stationQuestion, supersetMinutes } from '@/lib/training/supersets';
+import { nextOfPair, pairExercises, pairScore, parseSpots, questionsFor, spotQuestion, supersetMinutes } from '@/lib/training/supersets';
 
 const dips = { id: 'dips', muscle: 'triceps', secondary: ['chest', 'front_shoulder'] };
 const pullups = { id: 'pull', muscle: 'upper_back', secondary: ['lats', 'biceps'] };
@@ -47,24 +47,41 @@ describe('supersets', () => {
   });
 });
 
-describe('supersets stay at one station', () => {
+describe('supersets stay in one area of the place', () => {
   const dipsBars = { id: 'dips', muscle: 'triceps', equipment: ['parallel_bars'] };
   const pullBar = { id: 'pull', muscle: 'upper_back', equipment: ['pull_up_bar'] };
   const row = { id: 'row', muscle: 'lats', equipment: ['dumbbells', 'bench'] };
-  const curl = { id: 'curl', muscle: 'biceps', equipment: ['dumbbells'] };
+  const press = { id: 'press', muscle: 'chest', equipment: ['dumbbells', 'bench'] };
+  const pushup = { id: 'pushup', muscle: 'chest', equipment: [] };
   const plank = { id: 'plank', muscle: 'core', equipment: [] };
-  it('pairs the bar with the dip bars, and floor work with anything', () => {
+  it('before any answer: bar with dip bars, weights apart, floor work anywhere', () => {
     expect(pairScore(dipsBars, pullBar)).toBe(3);
-    expect(pairScore(dipsBars, plank)).toBe(1);
-    expect(pairScore(row, plank)).toBe(1);
-  });
-  it('does not pair the bars with weights unless the user said they are close', () => {
     expect(pairScore(dipsBars, row)).toBe(0);
-    expect(pairScore(dipsBars, curl)).toBe(0);
-    expect(pairScore(dipsBars, row, true)).toBe(3);
+    expect(pairScore(row, pushup)).toBe(3);
+    expect(pairScore(dipsBars, plank)).toBe(1);
   });
-  it('asks only when being close would add a pair', () => {
-    expect(stationQuestion([dipsBars, row])).toBe(true);
-    expect(stationQuestion([dipsBars, pullBar])).toBe(false);
+  it("Roi's parents' place: bar near dip bars, weights far; push-ups pair with the weights", () => {
+    const spots = { bar_dips: true, bar_weights: false, dips_weights: false };
+    expect(pairScore(pullBar, dipsBars, spots)).toBe(3);
+    expect(pairScore(pullBar, press, spots)).toBe(0);
+    expect(pairScore(row, pushup, spots)).toBe(3);
+  });
+  it('bar far from the dip bars splits them', () => {
+    expect(pairScore(pullBar, dipsBars, { bar_dips: false })).toBe(0);
+  });
+  it('near links chain: bar near weights and weights near dips puts all in one area', () => {
+    expect(pairScore(pullBar, press, { bar_dips: false, bar_weights: true, dips_weights: true })).toBe(3);
+    expect(pairScore(pullBar, dipsBars, { bar_dips: false, bar_weights: true, dips_weights: true })).toBe(3);
+  });
+  it('asks one question at a time, only when the answer changes the pairs', () => {
+    expect(spotQuestion([pullBar, dipsBars])).toBe('bar_dips');
+    expect(spotQuestion([pullBar, dipsBars], { bar_dips: true })).toBeNull();
+    expect(spotQuestion([pullBar, press])).toBe('bar_weights');
+    expect(spotQuestion([pushup, plank])).toBeNull();
+  });
+  it('lists only the questions the place has equipment for, and reads the older answer', () => {
+    expect(questionsFor(['pull_up_bar', 'parallel_bars'])).toEqual(['bar_dips']);
+    expect(questionsFor(['pull_up_bar', 'dumbbells'])).toEqual(['bar_weights']);
+    expect(parseSpots({ bar_dips: false, junk: 1 }, true)).toEqual({ bar_weights: true, dips_weights: true, bar_dips: false });
   });
 });

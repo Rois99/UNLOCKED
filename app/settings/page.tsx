@@ -5,6 +5,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getI18n } from '@/lib/i18n/server';
 import { isLocale } from '@/lib/i18n/dictionaries';
 import { EQUIPMENT_KEYS, SESSION_MINUTES } from '@/lib/onboarding';
+import { questionsFor } from '@/lib/training/supersets';
 import { DUMBBELL_SIZES, KETTLEBELL_SIZES } from '@/lib/training/loads';
 import type { BodyArea, Visibility } from '@/types';
 import LanguageSwitch from './LanguageSwitch';
@@ -141,17 +142,25 @@ export default async function SettingsPage() {
                         ))}
                       </div>
                     </details>
-                    <fieldset className="mt-3">
-                      <legend className="text-[13px] font-bold">{t.styles.superset.stationsAsk}</legend>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {(['1', '0'] as const).map((v) => (
-                          <label key={v}>
-                            <input type="radio" name="close" value={v} defaultChecked={p.stationsClose === (v === '1')} className={check} />
-                            <span className={`${pill} px-3`}>{v === '1' ? t.styles.superset.stationsYes : t.styles.superset.stationsNo}</span>
-                          </label>
+                    {questionsFor(p.equipment).length > 0 && (
+                      <fieldset className="mt-3">
+                        <legend className="text-[13px] font-bold">{t.styles.superset.spotTitle}</legend>
+                        <p className="mt-0.5 text-xs text-muted">{t.styles.superset.spotSub}</p>
+                        {questionsFor(p.equipment).map((q) => (
+                          <div key={q} className="mt-2">
+                            <p className="text-xs text-soft">{t.styles.superset.spotAsk[q]}</p>
+                            <div className="mt-1 flex gap-1.5">
+                              {(['1', '0'] as const).map((v) => (
+                                <label key={v}>
+                                  <input type="radio" name={`spot_${q}`} value={v} defaultChecked={p.spots[q] === (v === '1')} className={check} />
+                                  <span className={`${pill} px-3`}>{v === '1' ? t.styles.superset.near : t.styles.superset.far}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
                         ))}
-                      </div>
-                    </fieldset>
+                      </fieldset>
+                    )}
                     <button className={saveBtn}>{pl.save}</button>
                   </form>
                   {!p.isDefault && (

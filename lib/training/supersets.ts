@@ -14,31 +14,59 @@ import { patternOf, type Pattern } from '@/lib/training/split';
 export type PairItem = { id: string; muscle: string; secondary?: string[]; tabata?: boolean; equipment?: string[] };
 
 /**
- * Where an exercise is done. Roi: the pull-up bar and dip bars may be far
- * from the weights, and only the user knows, so the place stores the answer
- * (training_locations.stations_close; null = not asked yet).
- *  - rig: pull-up bar, dip bars, rings (usually together, e.g. a park or a power tower)
- *  - weights: dumbbells, kettlebells, bench, barbell
- *  - free: floor and bodyweight work, bands (done anywhere)
- * Unless the user said the two are close, a pair never crosses rig and weights.
+ * Where an exercise is done. Roi: at each place the bar, the dip bars and the
+ * weights may or may not be near each other, and only the user knows. So each
+ * place keeps yes/no answers (training_locations.spots), asked one at a time
+ * when they matter, and editable in the place settings:
+ *  - bar_dips:     is the pull-up bar near the dip bars?
+ *  - bar_weights:  is the pull-up bar near the weights and bench?
+ *  - dips_weights: are the dip bars near the weights and bench?
+ * Near things form one area; a pair stays inside an area. Floor and
+ * bodyweight work (push-ups, squats, core) and bands go anywhere.
+ * Before an answer: bar and dip bars together (usual on a power tower or in
+ * a park), weights apart.
  */
-export type Station = 'rig' | 'weights' | 'free';
-export function stationOf(equipment: string[] = []): Station {
-  if (equipment.some((e) => e === 'pull_up_bar' || e === 'parallel_bars' || e === 'rings')) return 'rig';
-  if (equipment.some((e) => e === 'bench' || e === 'barbell' || e === 'gym' || e === 'dumbbells' || e === 'kettlebell')) return 'weights';
-  return 'free';
+export type Group = 'bar' | 'dips' | 'weights';
+const GROUP_OF: Record<string, Group> = {
+  pull_up_bar: 'bar', rings: 'bar', parallel_bars: 'dips',
+  dumbbells: 'weights', kettlebell: 'weights', bench: 'weights', barbell: 'weights', gym: 'weights',
+};
+export const SPOT_QUESTIONS = ['bar_dips', 'bar_weights', 'dips_weights'] as const;
+export type SpotQuestion = (typeof SPOT_QUESTIONS)[number];
+export type Spots = Partial<Record<SpotQuestion, boolean>>;
+export const isSpotQuestion = (v: unknown): v is SpotQuestion => (SPOT_QUESTIONS as readonly string[]).includes(v as string);
+const ENDS: Record<SpotQuestion, [Group, Group]> = { bar_dips: ['bar', 'dips'], bar_weights: ['bar', 'weights'], dips_weights: ['dips', 'weights'] };
+const DEFAULT: Record<SpotQuestion, boolean> = { bar_dips: true, bar_weights: false, dips_weights: false };
+
+export function groupOf(equipment: string[] = []): Group | null {
+  for (const e of equipment) if (GROUP_OF[e]) return GROUP_OF[e];
+  return null;
 }
-/** Two exercises can be paired where they are: the same station, one done anywhere, or the stations are close. */
-export const sameSpot = (a: PairItem, b: PairItem, close = false) => {
-  if (close) return true;
-  const sa = stationOf(a.equipment), sb = stationOf(b.equipment);
-  return sa === sb || sa === 'free' || sb === 'free';
+
+/** The area of each group: groups answered (or assumed) near share one. */
+export function areasFrom(spots: Spots = {}): Record<Group, Group> {
+  const root: Record<Group, Group> = { bar: 'bar', dips: 'dips', weights: 'weights' };
+  const find = (g: Group): Group => (root[g] === g ? g : find(root[g]));
+  for (const q of SPOT_QUESTIONS) {
+    if (!(spots[q] ?? DEFAULT[q])) continue;
+    const [a, b] = ENDS[q];
+    root[find(a)] = find(b);
+  }
+  return { bar: find('bar'), dips: find('dips'), weights: find('weights') };
+}
+
+/** Two exercises can be paired where they are: the same area, or one done anywhere. */
+export const sameSpot = (a: PairItem, b: PairItem, spots: Spots = {}) => {
+  const ga = groupOf(a.equipment), gb = groupOf(b.equipment);
+  if (!ga || !gb) return true;
+  const areas = areasFrom(spots);
+  return areas[ga] === areas[gb];
 };
 
 /** How well two exercises pair: 3 push/pull, 2 upper/lower, 1 with core, 0 = do not pair. */
-export function pairScore(a: PairItem, b: PairItem, close = false): number {
+export function pairScore(a: PairItem, b: PairItem, spots: Spots = {}): number {
   if (a.tabata || b.tabata) return 0;
-  if (!sameSpot(a, b, close)) return 0;
+  if (!sameSpot(a, b, spots)) return 0;
   if (a.muscle === b.muscle) return 0;
   // A shared working muscle (e.g. dips' triceps and a press's triceps) loses volume.
   const am = new Set([a.muscle, ...(a.secondary ?? [])]);
@@ -54,10 +82,9 @@ export function pairScore(a: PairItem, b: PairItem, close = false): number {
 /**
  * Pairs a workout's exercises in order: each one takes the best later
  * partner still free (opposing muscles first, the nearest on ties).
- * Returns partner by id, both ways. close: the user said the bar and the
- * weights are close enough to pair across them.
+ * Returns partner by id, both ways. spots: the place's near/far answers.
  */
-export function pairExercises(items: PairItem[], close = false): Map<string, string> {
+export function pairExercises(items: PairItem[], spots: Spots = {}): Map<string, string> {
   const partner = new Map<string, string>();
   for (let i = 0; i < items.length; i++) {
     const a = items[i];
@@ -66,7 +93,7 @@ export function pairExercises(items: PairItem[], close = false): Map<string, str
     for (let j = i + 1; j < items.length; j++) {
       const b = items[j];
       if (partner.has(b.id)) continue;
-      const s = pairScore(a, b, close);
+      const s = pairScore(a, b, spots);
       if (s > bestScore) { best = j; bestScore = s; }
     }
     if (best >= 0) {
@@ -114,5 +141,32 @@ export function nextOfPair(a: { id: string; done: number; left: number }, b: { i
   return b.done < a.done ? b.id : a.id;
 }
 
-/** Pairing would gain from the stations being close: worth asking the user (once per place). */
-export const stationQuestion = (items: PairItem[]) => pairExercises(items, true).size > pairExercises(items).size;
+const samePairs = (a: Map<string, string>, b: Map<string, string>) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+
+/**
+ * The next near/far question worth asking for this workout: unanswered, and
+ * the answer changes the pairs. One at a time; null when nothing matters.
+ */
+export function spotQuestion(items: PairItem[], spots: Spots = {}): SpotQuestion | null {
+  for (const q of SPOT_QUESTIONS) {
+    if (spots[q] !== undefined) continue;
+    if (!samePairs(pairExercises(items, { ...spots, [q]: true }), pairExercises(items, { ...spots, [q]: false }))) return q;
+  }
+  return null;
+}
+
+/** The questions that apply to a place's equipment (both ends there). */
+export function questionsFor(equipment: string[]): SpotQuestion[] {
+  const groups = new Set(equipment.map((e) => GROUP_OF[e]).filter(Boolean));
+  return SPOT_QUESTIONS.filter((q) => groups.has(ENDS[q][0]) && groups.has(ENDS[q][1]));
+}
+
+/** Reads a place's answers (the spots column, or the older single close answer). */
+export function parseSpots(raw: unknown, legacyClose: boolean | null = null): Spots {
+  const out: Spots = {};
+  if (legacyClose !== null) { out.bar_weights = legacyClose; out.dips_weights = legacyClose; }
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (isSpotQuestion(k) && typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}

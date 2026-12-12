@@ -7,6 +7,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { createSupabaseServerClient } from '@/lib/supabase-server';
 import { EQUIPMENT_KEYS, SESSION_MINUTES } from '@/lib/onboarding';
 import { DUMBBELL_SIZES, KETTLEBELL_SIZES } from '@/lib/training/loads';
+import { SPOT_QUESTIONS, parseSpots, type Spots } from '@/lib/training/supersets';
 import type { BodyArea, Visibility } from '@/types';
 
 const AREAS: BodyArea[] = ['shoulder', 'elbow', 'wrist', 'lower_back', 'hip', 'knee', 'ankle', 'neck'];
@@ -64,10 +65,13 @@ export async function savePlace(placeId: string, formData: FormData) {
   if (!name) return;
   await supabaseAdmin.from('training_locations').update({ name, equipment }).eq('id', placeId).eq('user_id', userId);
   await saveWeights(userId, placeId, formData);
-  // Bar and weights close enough for supersets (after the stations migration).
-  const close = formData.get('close');
-  if (close === '1' || close === '0') {
-    await supabaseAdmin.from('training_locations').update({ stations_close: close === '1' }).eq('id', placeId).eq('user_id', userId);
+  // What is near what, for supersets (after the place-spots migration).
+  const answered = SPOT_QUESTIONS.filter((q) => formData.get(`spot_${q}`) === '1' || formData.get(`spot_${q}`) === '0');
+  if (answered.length > 0) {
+    const { data: place } = await supabaseAdmin.from('training_locations').select('*').eq('id', placeId).eq('user_id', userId).maybeSingle();
+    const spots: Spots = { ...parseSpots(place?.spots) };
+    for (const q of answered) spots[q] = formData.get(`spot_${q}`) === '1';
+    await supabaseAdmin.from('training_locations').update({ spots }).eq('id', placeId).eq('user_id', userId);
   }
   refresh();
 }
